@@ -13,6 +13,9 @@ const workColorInput = document.querySelector('#work-color');
 const breakColorInput = document.querySelector('#break-color');
 const backgroundOptions = document.querySelector('#background-options');
 const colorOptions = document.querySelector('#color-options');
+const audioTrackSelect = document.querySelector('#audio-track');
+const audioVolumeInput = document.querySelector('#audio-volume');
+const audioVolumeValue = document.querySelector('#audio-volume-value');
 const resolutionValue = document.querySelector('#resolution-value');
 const fpsValue = document.querySelector('#fps-value');
 
@@ -120,6 +123,37 @@ function updateAppearanceOptions() {
   }
 }
 
+function renderAudioTracks(audioTracks, defaultAudioTrackId) {
+  if (!Array.isArray(audioTracks) || audioTracks.length === 0) {
+    throw new Error('El servidor no proporcionó pistas de audio disponibles.');
+  }
+
+  audioTrackSelect.replaceChildren();
+  for (const track of audioTracks) {
+    if (typeof track?.id !== 'string'
+      || typeof track.label !== 'string'
+      || typeof track.description !== 'string') {
+      throw new Error('El catálogo de audio recibido no tiene el formato esperado.');
+    }
+
+    const option = document.createElement('option');
+    option.value = track.id;
+    option.textContent = track.label;
+    option.title = track.description;
+    audioTrackSelect.append(option);
+  }
+
+  audioTrackSelect.value = defaultAudioTrackId;
+  if (audioTrackSelect.value !== defaultAudioTrackId) {
+    throw new Error('La pista de audio predeterminada no está disponible.');
+  }
+}
+
+function updateAudioControls() {
+  audioVolumeInput.disabled = audioTrackSelect.value === 'none';
+  audioVolumeValue.textContent = `${audioVolumeInput.value}%`;
+}
+
 function responseError(status, payload) {
   const detail = typeof payload?.error === 'string' ? payload.error : '';
   let message;
@@ -164,16 +198,24 @@ async function loadConfig() {
       || typeof config.workColor !== 'string'
       || typeof config.breakColor !== 'string'
       || typeof config.defaultBackgroundId !== 'string'
-      || !Array.isArray(config.backgrounds)) {
+      || !Array.isArray(config.backgrounds)
+      || typeof config.defaultAudioTrackId !== 'string'
+      || !Number.isFinite(config.defaultAudioVolume)
+      || config.defaultAudioVolume < 0
+      || config.defaultAudioVolume > 1
+      || !Array.isArray(config.audioTracks)) {
       throw new Error('La configuración recibida no tiene el formato esperado.');
     }
 
     renderBackgroundOptions(config.backgrounds, config.defaultBackgroundId);
+    renderAudioTracks(config.audioTracks, config.defaultAudioTrackId);
     workMinutesInput.value = String(config.workSeconds / 60);
     breakMinutesInput.value = String(config.breakSeconds / 60);
     workColorInput.value = config.workColor;
     breakColorInput.value = config.breakColor;
+    audioVolumeInput.value = String(Math.round(config.defaultAudioVolume * 100));
     updateAppearanceOptions();
+    updateAudioControls();
     resolutionValue.textContent = `${config.width} × ${config.height}`;
     fpsValue.textContent = `${config.fps} FPS`;
     fields.disabled = false;
@@ -191,6 +233,8 @@ async function loadConfig() {
 backgroundOptions.addEventListener('change', updateAppearanceOptions);
 workColorInput.addEventListener('input', updateAppearanceOptions);
 breakColorInput.addEventListener('input', updateAppearanceOptions);
+audioTrackSelect.addEventListener('change', updateAudioControls);
+audioVolumeInput.addEventListener('input', updateAudioControls);
 
 function updateRunningStatus(job) {
   const phase = job.phase === 'break' ? 'Descanso' : 'Trabajo';
@@ -258,10 +302,14 @@ form.addEventListener('submit', async (event) => {
     workSeconds: Number(workMinutesInput.value) * 60,
     breakSeconds: Number(breakMinutesInput.value) * 60,
     backgroundId: backgroundOptions.querySelector('input[name="backgroundId"]:checked')?.value,
+    audioTrackId: audioTrackSelect.value,
   };
   if (payload.backgroundId === 'solid') {
     payload.workColor = workColorInput.value;
     payload.breakColor = breakColorInput.value;
+  }
+  if (payload.audioTrackId !== 'none') {
+    payload.audioVolume = Number(audioVolumeInput.value) / 100;
   }
   if (!Number.isSafeInteger(payload.workSeconds) || !Number.isSafeInteger(payload.breakSeconds)) {
     showError('Los tiempos deben ser números enteros de minutos.');

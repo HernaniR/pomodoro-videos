@@ -121,6 +121,37 @@
                 <p class="color-note">Los colores se usan con «Colores originales».</p>
               </div>
 
+              <div class="section-divider">
+                <span>AUDIO AMBIENTAL</span>
+                <span class="divider-line"></span>
+              </div>
+
+              <div class="audio-settings">
+                <label class="audio-field">
+                  <span class="field-label">Pista</span>
+                  <select id="audio-track" name="audioTrackId"></select>
+                </label>
+                <label class="audio-field">
+                  <span class="audio-volume-heading">
+                    <span class="field-label">Volumen</span>
+                    <output id="audio-volume-value" for="audio-volume">60%</output>
+                  </span>
+                  <input
+                    id="audio-volume"
+                    name="audioVolume"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value="60"
+                    aria-describedby="audio-note"
+                  >
+                </label>
+                <p id="audio-note" class="audio-note">
+                  La pista se sincroniza con el vídeo y termina con un fundido suave.
+                </p>
+              </div>
+
               <div class="output-spec">
                 <div class="spec-item">
                   <span class="spec-label">Resolución</span>

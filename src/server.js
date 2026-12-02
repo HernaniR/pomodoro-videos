@@ -4,6 +4,11 @@ const { mkdir, realpath, stat } = require('node:fs/promises');
 const path = require('node:path');
 const { loadConfig } = require('./config');
 const { createLogger } = require('./logger');
+const {
+  DEFAULT_AUDIO_TRACK_ID,
+  DEFAULT_AUDIO_VOLUME,
+  listAudioTracks,
+} = require('./render/audio');
 const { DEFAULT_BACKGROUND_ID, listBackgrounds } = require('./render/backgrounds');
 const { RenderJobs } = require('./render/jobs');
 const { HttpError, validateRenderRequest } = require('./validation');
@@ -146,6 +151,9 @@ function createHttpServer({ config, jobs, logger }) {
           breakColor: config.render.breakColor,
           defaultBackgroundId: DEFAULT_BACKGROUND_ID,
           backgrounds: listBackgrounds(),
+          defaultAudioTrackId: DEFAULT_AUDIO_TRACK_ID,
+          defaultAudioVolume: DEFAULT_AUDIO_VOLUME,
+          audioTracks: listAudioTracks(),
         });
         return;
       }

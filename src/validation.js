@@ -1,4 +1,9 @@
 const { DEFAULT_BACKGROUND_ID, isBackgroundId } = require('./render/backgrounds');
+const {
+  DEFAULT_AUDIO_TRACK_ID,
+  DEFAULT_AUDIO_VOLUME,
+  isAudioTrackId,
+} = require('./render/audio');
 
 class HttpError extends Error {
   constructor(statusCode, message) {
@@ -18,6 +23,8 @@ function validateRenderRequest(value, config) {
     'workColor',
     'breakColor',
     'backgroundId',
+    'audioTrackId',
+    'audioVolume',
   ]);
   for (const key of Object.keys(value)) {
     if (!allowedKeys.has(key)) {
@@ -54,6 +61,23 @@ function validateRenderRequest(value, config) {
     throw new HttpError(400, 'Invalid backgroundId; expected a supported background ID');
   }
   render.backgroundId = backgroundId;
+
+  const audioTrackId = Object.hasOwn(value, 'audioTrackId')
+    ? value.audioTrackId
+    : DEFAULT_AUDIO_TRACK_ID;
+  if (!isAudioTrackId(audioTrackId)) {
+    throw new HttpError(400, 'Invalid audioTrackId; expected a supported audio track ID');
+  }
+  render.audioTrackId = audioTrackId;
+
+  const audioVolume = Object.hasOwn(value, 'audioVolume')
+    ? value.audioVolume
+    : DEFAULT_AUDIO_VOLUME;
+  if (typeof audioVolume !== 'number' || !Number.isFinite(audioVolume)
+    || audioVolume < 0 || audioVolume > 1) {
+    throw new HttpError(400, 'Invalid audioVolume; expected a number from 0 to 1');
+  }
+  render.audioVolume = audioVolume;
 
   return render;
 }

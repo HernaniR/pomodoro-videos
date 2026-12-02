@@ -11,6 +11,11 @@ const {
   DEFAULT_BACKGROUND_ID,
   listBackgrounds,
 } = require('../src/render/backgrounds');
+const {
+  DEFAULT_AUDIO_TRACK_ID,
+  DEFAULT_AUDIO_VOLUME,
+  listAudioTracks,
+} = require('../src/render/audio');
 const { RenderJobs } = require('../src/render/jobs');
 const { createHttpServer } = require('../src/server');
 const { validateRenderRequest, HttpError } = require('../src/validation');
@@ -120,9 +125,19 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
       workSeconds: 10,
       breakColor: '#AABBCC',
       backgroundId: DEFAULT_BACKGROUND_ID,
+      audioTrackId: DEFAULT_AUDIO_TRACK_ID,
+      audioVolume: DEFAULT_AUDIO_VOLUME,
     },
   );
   assert.equal(validateRenderRequest({ backgroundId: 'forest' }, config).backgroundId, 'forest');
+  const audioRender = validateRenderRequest({
+    audioTrackId: 'soft-ambience',
+    audioVolume: 0.4,
+  }, config);
+  assert.equal(audioRender.audioTrackId, 'soft-ambience');
+  assert.equal(audioRender.audioVolume, 0.4);
+  assert.equal(validateRenderRequest({ audioVolume: 0 }, config).audioVolume, 0);
+  assert.equal(validateRenderRequest({ audioVolume: 1 }, config).audioVolume, 1);
   assert.throws(
     () => validateRenderRequest({ filter: 'movie=/etc/passwd' }, config),
     (error) => error instanceof HttpError && error.statusCode === 400,
@@ -135,6 +150,16 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
     () => validateRenderRequest({ backgroundPath: '/tmp/unsafe.jpg' }, config),
     (error) => error instanceof HttpError && error.statusCode === 400,
   );
+  assert.throws(
+    () => validateRenderRequest({ audioTrackId: '../assets/audio/soft-ambience.wav' }, config),
+    (error) => error instanceof HttpError && error.statusCode === 400,
+  );
+  for (const audioVolume of [-0.01, 1.01, '0.5', null, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(
+      () => validateRenderRequest({ audioVolume }, config),
+      (error) => error instanceof HttpError && error.statusCode === 400,
+    );
+  }
   assert.throws(
     () => validateRenderRequest({ workSeconds: 0 }, config),
     (error) => error instanceof HttpError && error.statusCode === 400,
@@ -219,12 +244,21 @@ test('HTTP server restricts Host and Origin while allowing local and CLI clients
     { workSeconds: 4, breakSeconds: 2, backgroundId: 'forest' },
   );
   assert.equal(selectedBackground.status, 202);
+  const selectedAudio = await renderRequest(
+    { Origin: baseUrl },
+    { workSeconds: 4, breakSeconds: 2, audioTrackId: 'soft-ambience', audioVolume: 0.4 },
+  );
+  assert.equal(selectedAudio.status, 202);
   const cliRequest = await renderRequest();
   assert.equal(cliRequest.status, 202);
-  assert.equal(startedRenders.length, 3);
+  assert.equal(startedRenders.length, 4);
   assert.equal(startedRenders[0].backgroundId, DEFAULT_BACKGROUND_ID);
+  assert.equal(startedRenders[0].audioTrackId, DEFAULT_AUDIO_TRACK_ID);
   assert.equal(startedRenders[1].backgroundId, 'forest');
-  assert.equal(startedRenders[2].backgroundId, DEFAULT_BACKGROUND_ID);
+  assert.equal(startedRenders[2].audioTrackId, 'soft-ambience');
+  assert.equal(startedRenders[2].audioVolume, 0.4);
+  assert.equal(startedRenders[3].backgroundId, DEFAULT_BACKGROUND_ID);
+  assert.equal(startedRenders[3].audioTrackId, DEFAULT_AUDIO_TRACK_ID);
 });
 
 test('serves public assets with MIME types and rejects private or traversed paths', async (t) => {
@@ -257,6 +291,7 @@ test('serves public assets with MIME types and rejects private or traversed path
     '/src/server.js',
     '/logs/server.log',
     '/output/render.mp4',
+    '/assets/audio/soft-ambience.wav',
     '/%2e%2e%2fsrc/server.js',
   ]) {
     const response = await fetch(new URL(pathname, baseUrl));
@@ -287,6 +322,7 @@ test('renders a short MP4 with exact timing, dimensions, FPS, countdown, and pha
   assert.equal(probe.status, 0, probe.stderr);
   const metadata = JSON.parse(probe.stdout);
   const video = metadata.streams[0];
+  assert.equal(metadata.streams.length, 1);
   assert.equal(video.codec_name, 'h264');
   assert.equal(video.width, 320);
   assert.equal(video.height, 180);
@@ -373,6 +409,45 @@ test('renders every pre-defined image background at the configured aspect ratio'
   }
 });
 
+test('renders optional ambient audio in sync with video and encodes AAC', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-audio-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = createTestConfig(root);
+  await prepareConfig(config);
+  const jobs = new RenderJobs(config, silentLogger);
+  const render = {
+    ...config.render,
+    audioTrackId: 'soft-ambience',
+    audioVolume: 0.4,
+  };
+  const started = jobs.start(render);
+  const completed = await waitForJob(jobs, started.id);
+  assert.equal(completed.status, 'completed');
+
+  const probe = spawnSync('ffprobe', [
+    '-v', 'error',
+    '-show_entries', 'format=duration:stream=codec_type,codec_name,duration,sample_rate,channels',
+    '-of', 'json',
+    jobs.getOutputPath(started.id),
+  ], { encoding: 'utf8' });
+  assert.equal(probe.status, 0, probe.stderr);
+  const metadata = JSON.parse(probe.stdout);
+  assert.equal(metadata.streams.length, 2);
+  const video = metadata.streams.find((stream) => stream.codec_type === 'video');
+  const audio = metadata.streams.find((stream) => stream.codec_type === 'audio');
+  assert.equal(video.codec_name, 'h264');
+  assert.equal(audio.codec_name, 'aac');
+  assert.equal(audio.sample_rate, '44100');
+  assert.equal(audio.channels, 2);
+  assert.ok(Math.abs(Number(video.duration) - render.workSeconds - render.breakSeconds) < 0.01);
+  assert.ok(Math.abs(Number(audio.duration) - Number(video.duration)) < 0.1);
+  assert.ok(Math.abs(Number(metadata.format.duration) - Number(video.duration)) < 0.1);
+
+  const args = buildFfmpegArgs(render, path.join(root, 'audio-probe.mp4'));
+  const filterGraph = args[args.indexOf('-filter_complex') + 1];
+  assert.match(filterGraph, /\[2:a\]atrim=duration=6,asetpts=PTS-STARTPTS,volume=0\.4,afade=t=out:st=1:d=5\[outa\]/);
+});
+
 test('API validates JSON, returns progress, and serves only completed output', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-api-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -394,6 +469,13 @@ test('API validates JSON, returns progress, and serves only completed output', a
     [DEFAULT_BACKGROUND_ID, 'forest', 'sunset', 'night'],
   );
   assert.ok(publicConfig.backgrounds.every((background) => !Object.hasOwn(background, 'fileName')));
+  assert.equal(publicConfig.defaultAudioTrackId, DEFAULT_AUDIO_TRACK_ID);
+  assert.equal(publicConfig.defaultAudioVolume, DEFAULT_AUDIO_VOLUME);
+  assert.deepEqual(
+    publicConfig.audioTracks.map(({ id }) => id),
+    [DEFAULT_AUDIO_TRACK_ID, 'soft-ambience'],
+  );
+  assert.ok(publicConfig.audioTracks.every((track) => !Object.hasOwn(track, 'fileName')));
 
   const invalidResponse = await fetch(`${baseUrl}/api/renders`, {
     method: 'POST',
@@ -408,6 +490,18 @@ test('API validates JSON, returns progress, and serves only completed output', a
     body: JSON.stringify({ backgroundId: '../output/pomodoro.mp4' }),
   });
   assert.equal(invalidBackgroundResponse.status, 400);
+
+  for (const audioOptions of [
+    { audioTrackId: 'not-allowed' },
+    { audioTrackId: 'soft-ambience', audioVolume: 2 },
+  ]) {
+    const invalidAudioResponse = await fetch(`${baseUrl}/api/renders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(audioOptions),
+    });
+    assert.equal(invalidAudioResponse.status, 400);
+  }
 
   const startResponse = await fetch(`${baseUrl}/api/renders`, {
     method: 'POST',

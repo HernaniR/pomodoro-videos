@@ -4,9 +4,11 @@
 
 Generar un MP4 local con bloques de trabajo y descanso, contador regresivo y
 fondos visuales predefinidos. El fondo sólido configurable original se mantiene
-como predeterminado. El temporizador forma parte del vídeo y se calcula a partir
-del tiempo de cada segmento de FFmpeg, no del reloj del navegador. La música y
-los fondos personalizados quedan fuera de esta iteración.
+como predeterminado. Se puede incluir una pista ambiental local opcional como
+AAC; sin selección, el vídeo sigue siendo silencioso. El temporizador forma
+parte del vídeo y se calcula a partir del tiempo de cada segmento de FFmpeg, no
+del reloj del navegador. No se admiten pistas comerciales, múltiples pistas ni
+fondos personalizados.
 
 ## Auditoría del entorno
 
@@ -19,8 +21,8 @@ Entorno comprobado el 30 de noviembre de 2026:
 | npm | v11.20.0, sin dependencias del proyecto |
 | FFmpeg | v6.1.1-3ubuntu5; ejecutable `/usr/bin/ffmpeg` |
 | Acceso desde Node.js | Correcto con `node:child_process.spawn` |
-| Filtros | `color`, `scale`, `crop`, `drawtext`, `concat`, `format` y `fps` disponibles |
-| Codificación | `libx264` disponible; también está disponible `aac` |
+| Filtros | `color`, `scale`, `crop`, `drawtext`, `concat`, `atrim`, `volume`, `afade` y `fps` disponibles |
+| Codificación | `libx264` y `aac` disponibles |
 | Prueba de filtros | Correcta: fondos de color, texto y concatenación de dos segmentos |
 | Temporizador | Correcta: expresiones `eif` en `drawtext` con minutos y segundos |
 | Prueba del MVP | Correcta: MP4 corto inspeccionado con `ffprobe` y muestras de imagen |
@@ -63,7 +65,11 @@ usuario; el repositorio se creó en la ruta elegida
 - **Renderizador:** `src/render/ffmpeg.js`, crea argumentos y filtros a partir
   de opciones validadas, ejecuta FFmpeg y traduce sus eventos y errores.
   `src/render/backgrounds.js` mantiene el catálogo permitido y resuelve las
-  imágenes desde una ubicación fija.
+  imágenes desde una ubicación fija. `src/render/audio.js` mantiene el catálogo
+  cerrado de audio y resuelve la pista ambiental local.
+- **Pista de audio:** `assets/audio/soft-ambience.wav` es una fuente procedural
+  original de 60 segundos que FFmpeg repite cuando el render requiere más
+  duración.
 - **Salida y registros:** `output/` contiene los MP4 generados y `logs/`
   contiene los registros locales. Son datos de ejecución, no archivos públicos
   del servidor web; ambos están excluidos de Git.
@@ -74,6 +80,9 @@ usuario; el repositorio se creó en la ruta elegida
 pomodoro-videos/
 ├── config/
 │   └── default.json
+├── assets/
+│   └── audio/
+│       └── soft-ambience.wav
 ├── logs/                 # runtime, ignored by Git
 ├── output/               # runtime, ignored by Git
 ├── scripts/
@@ -82,6 +91,7 @@ pomodoro-videos/
 │   └── backgrounds/      # pre-defined preview/render images
 ├── src/
 │   ├── render/
+│   │   ├── audio.js
 │   │   ├── backgrounds.js
 │   │   ├── ffmpeg.js
 │   │   └── jobs.js
@@ -93,9 +103,6 @@ pomodoro-videos/
     └── render.test.js
 ```
 
-La interfaz web y el servicio de archivos estáticos se posponen; no son
-necesarios para iniciar un render y consultar su progreso desde el cliente CLI.
-
 ## Comunicación HTTP
 
 El navegador y el servidor comparten origen, por lo que `fetch` no requiere
@@ -103,12 +110,14 @@ configurar CORS. El servidor solo acepta `Host: 127.0.0.1:<puerto de escucha>`;
 para `POST /api/renders`, rechaza un `Origin` no local si se envía. El `Origin`
 se puede omitir para mantener la compatibilidad con clientes CLI.
 
-1. `GET /api/config` devuelve opciones públicas y el catálogo de fondos, sin
-   rutas internas.
+1. `GET /api/config` devuelve opciones públicas y los catálogos de fondos y
+   audio, sin rutas internas.
 2. `POST /api/renders` valida el JSON, inicia el trabajo y responde `202
    Accepted` con un identificador opaco. Si ya hay un render activo, responde
-   `409 Conflict`; el MVP no mantiene una cola. `backgroundId` es opcional; al
-   omitirlo se usa `solid`, igual que en los clientes CLI anteriores.
+   `409 Conflict`; el MVP no mantiene una cola. `backgroundId`, `audioTrackId`
+   y `audioVolume` son opcionales: se mantienen el fondo `solid` y el vídeo sin
+   audio al omitirlos, preservando la compatibilidad con clientes CLI previos.
+   El volumen es una fracción entre 0 y 1.
 3. `GET /api/renders/:id` devuelve estado (`running`, `completed` o `failed`) y
    progreso.
 4. `GET /api/renders/:id/file` entrega el MP4 únicamente para un trabajo
@@ -130,6 +139,13 @@ de los fotogramas; al comenzar el segundo segmento, su timestamp vuelve a cero
 y muestra `BREAK`. Un filtro `concat` une ambos segmentos. El vídeo se codifica
 con H.264 (`libx264`), `yuv420p`, preset `ultrafast` y `+faststart`.
 
+Cuando se elige `soft-ambience`, FFmpeg añade la pista del catálogo como entrada
+en bucle, aplica el volumen validado, recorta el audio a la duración total del
+vídeo y reinicia sus timestamps. Un `afade` lineal atenúa los últimos cinco
+segundos (o la duración completa para clips más cortos). El resultado se mapea
+como AAC estéreo a 44,1 kHz; si no se elige pista, se conserva `-an` y no se
+añade ninguna entrada de audio.
+
 La ejecución usará `spawn` con una lista de argumentos, `shell: false` y stdin
 desconectado (`-nostdin`). Las opciones FFmpeg se construirán en el servidor a
 partir de valores validados; no se aceptarán comandos, filtros, argumentos,
@@ -148,11 +164,11 @@ diagnosticar fallos sin acumular salida ilimitada en memoria.
 
 ## Validación de esta fase
 
-`node --test` ejecuta nueve pruebas automáticas sin instalar dependencias. Se
+`node --test` ejecuta diez pruebas automáticas sin instalar dependencias. Se
 verifican validación de JSON, expresiones del contador, porcentaje y fase,
-render MP4 corto para cada fondo visual, metadatos exactos, fotogramas comparados
-contra las etiquetas esperadas, flujo de la API, descarga y errores de
-inicio/código de salida.
+render MP4 corto para cada fondo visual, salida silenciosa por defecto, pista
+ambiental AAC, volumen y duración de audio/vídeo, metadatos exactos, flujo de la
+API, descarga y errores de inicio/código de salida.
 
 El vídeo completo se validó con `ffprobe`: duración 1800 segundos, 1920x1080,
 30 FPS, H.264, formato de píxel `yuv420p` y 54.000 fotogramas. Se compararon
@@ -172,10 +188,11 @@ fotograma de trabajo y `BREAK 05:00` en el primer fotograma de descanso.
 
 El cuerpo de `POST /api/renders` admite solo `workSeconds`, `breakSeconds`,
 `workColor`, `breakColor` y el ID opcional `backgroundId` (`solid`, `forest`,
-`sunset` o `night`). Los tiempos son enteros de 1 a 1500/300 segundos; los
-colores son valores `#RRGGBB`. Esto permite renders de prueba cortos sin
-permitir entradas arbitrarias de filtros o rutas. Resolución, FPS y encoder
-permanecen fijados en la configuración del servidor.
+`sunset` o `night`), `audioTrackId` (`none` o `soft-ambience`) y
+`audioVolume` (número finito de 0 a 1). La pista predeterminada es `none`; el
+volumen predeterminado es `0.6`. Los tiempos son enteros de 1 a 1500/300
+segundos; los colores son valores `#RRGGBB`. Resolución, FPS, encoders, filtros
+y rutas permanecen fijados en el servidor.
 
 El servidor leerá el archivo desde una ruta basada en la ubicación de la
 aplicación, no en el directorio actual del proceso. Validará tipos, límites y
@@ -199,7 +216,8 @@ serán valores modificables por una solicitud HTTP.
   admitidas y entradas fuera de rango.
 - No aceptar rutas de imágenes o audio desde el navegador. Los fondos se eligen
   por ID de catálogo, y sus rutas se resuelven internamente bajo
-  `public/backgrounds/`.
+  `public/backgrounds/`; la pista de audio se resuelve desde `assets/audio/`,
+  fuera del directorio estático.
 - Detectar errores de inicio de proceso, código de salida distinto de cero,
   salida prematura y fallos de lectura. Marcar el trabajo como fallido y
   registrar el contexto útil; no convertir un fallo en una respuesta exitosa.
@@ -218,5 +236,14 @@ serán valores modificables por una solicitud HTTP.
   no se ha medido su coste.
 - Los trabajos se mantienen en memoria y se pierden al reiniciar el servidor.
 - La configuración no es editable desde la interfaz en el MVP.
-- Fondos personalizados, música, animaciones y generación por lotes quedan
-  fuera de esta iteración.
+- Solo hay una pista ambiental original; no incluye múltiples pistas, música
+  comercial, fondos personalizados, animaciones ni generación por lotes.
+
+## Origen y uso comercial del audio
+
+`soft-ambience.wav` se generó localmente con fuentes de ruido y tonos
+procedurales de FFmpeg; no contiene grabaciones ni composiciones de terceros y
+no depende de servicios externos. No se requiere atribución a una fuente
+externa. La protección y distribución comercial de contenido generado
+proceduralmente puede variar según la jurisdicción y las políticas de cada
+plataforma; este resumen no constituye asesoría legal.

@@ -2,13 +2,15 @@
 
 Generador local de vídeos Pomodoro para YouTube. El motor produce un MP4 H.264
 con bloques de trabajo y descanso, contador regresivo y fondos visuales
-predefinidos, además del fondo sólido configurable original.
+predefinidos, además del fondo sólido configurable original. Se puede añadir
+una pista ambiental AAC opcional; por defecto, el vídeo sigue siendo silencioso.
 
 ## Requisitos
 
 - Node.js 26.13.1 LTS o posterior.
 - FFmpeg 6.1.1 disponible en `PATH`, con los filtros `color`, `scale`, `crop`,
-  `drawtext` y `concat`, y el encoder `libx264`.
+  `drawtext`, `concat`, `atrim`, `volume` y `afade`, y los encoders `libx264`
+  y AAC.
 - `ffprobe` para inspeccionar metadatos de los vídeos.
 - Fuente DejaVu Sans disponible para el filtro `drawtext`.
 
@@ -60,8 +62,9 @@ predeterminado es 1920x1080, 30 FPS, H.264, trabajo 25:00 y descanso 05:00.
 Detén el servidor con `Ctrl+C`.
 
 Se pueden ajustar las duraciones o los colores con un archivo JSON local. El
-fondo visual puede seleccionarse con un ID permitido; si se omite, se mantiene
-el fondo sólido original:
+fondo visual y la pista ambiental se seleccionan con IDs permitidos. Si se
+omite `backgroundId`, se mantiene el fondo sólido original; si se omite
+`audioTrackId`, el vídeo no tendrá audio:
 
 ```json
 {
@@ -69,7 +72,9 @@ el fondo sólido original:
   "breakSeconds": 5,
   "workColor": "#263238",
   "breakColor": "#37474F",
-  "backgroundId": "forest"
+  "backgroundId": "forest",
+  "audioTrackId": "soft-ambience",
+  "audioVolume": 0.6
 }
 ```
 
@@ -82,15 +87,18 @@ node scripts/render.js render.json
 Las duraciones solo aceptan enteros positivos hasta los valores del MVP
 (1500 y 300 segundos). Resolución, FPS, encoder, filtros, rutas y argumentos
 FFmpeg no se reciben del cliente. Los IDs disponibles son `solid`, `forest`,
-`sunset` y `night`; no se aceptan rutas de imagen.
+`sunset` y `night`; la pista de audio disponible es `soft-ambience` (o `none`).
+El volumen de audio es un número entre `0` y `1`. No se aceptan rutas de imagen
+ni de audio.
 
 ## API local
 
-- `GET /api/config`: opciones públicas predeterminadas y catálogo de fondos.
+- `GET /api/config`: opciones públicas predeterminadas y catálogos de fondos y
+  audio.
 - `POST /api/renders`: inicia un trabajo y devuelve `202` con su identificador.
   Acepta un JSON opcional con las duraciones, colores y un `backgroundId`
-  permitido. Omitir el ID conserva el fondo sólido y la compatibilidad con
-  clientes CLI anteriores.
+  permitido, además de `audioTrackId` y `audioVolume`. Omitir los campos de
+  audio mantiene los vídeos silenciosos de clientes CLI anteriores.
 - `GET /api/renders/<id>`: consulta estado, progreso y enlace de descarga.
 - `GET /api/renders/<id>/file`: descarga el MP4 si el trabajo terminó.
 
@@ -104,7 +112,16 @@ servidor.
 
 Las vistas previas de los fondos están en `public/backgrounds/`. El servidor
 solo publica los tipos estáticos permitidos dentro de `public/`; las rutas de
-FFmpeg se resuelven desde el catálogo controlado, no desde datos del cliente.
+FFmpeg se resuelven desde catálogos controlados, no desde datos del cliente. La
+pista original generada localmente se guarda en `assets/audio/` y no se sirve
+como archivo estático.
+
+La pista «Brisa ambiental» se sintetizó con fuentes de ruido y tonos de FFmpeg;
+no usa grabaciones, composiciones comerciales ni servicios externos. No se
+incorporó material de terceros que requiera atribución o licencia. Para
+distribución comercial, considera las normas aplicables a contenido generado
+proceduralmente en tu jurisdicción y las políticas de la plataforma; esto no es
+asesoría legal.
 
 ## Pruebas
 
@@ -113,7 +130,8 @@ node --test
 ```
 
 Las pruebas generan clips breves para comprobar duración, resolución, FPS,
-contador, transición de fase, API y errores de FFmpeg.
+contador, transición de fase, salida silenciosa y audio AAC, API y errores de
+FFmpeg.
 
 ## Archivos de ejecución
 
