@@ -91,7 +91,9 @@ necesarios para iniciar un render y consultar su progreso desde el cliente CLI.
 ## Comunicación HTTP
 
 El navegador y el servidor comparten origen, por lo que `fetch` no requiere
-configurar CORS.
+configurar CORS. El servidor solo acepta `Host: 127.0.0.1:<puerto de escucha>`;
+para `POST /api/renders`, rechaza un `Origin` no local si se envía. El `Origin`
+se puede omitir para mantener la compatibilidad con clientes CLI.
 
 1. `GET /api/config` devuelve solo las opciones que puede mostrar la interfaz.
 2. `POST /api/renders` valida el JSON, inicia el trabajo y responde `202
@@ -170,6 +172,9 @@ serán valores modificables por una solicitud HTTP.
 ## Seguridad, rutas y errores
 
 - Escuchar solo en `127.0.0.1`, no en todas las interfaces de red.
+- Validar el host y puerto HTTP esperados en cada solicitud y restringir el
+  origen de las solicitudes que inician renders, sin exigir `Origin` a clientes
+  CLI.
 - Servir estáticos exclusivamente desde `public/`; normalizar y comprobar las
   rutas resueltas para impedir salir de esa carpeta.
 - La API no ofrece servicio de archivos genérico y no publica `src/`, `config/`,

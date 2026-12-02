@@ -85,6 +85,10 @@ FFmpeg no se reciben del cliente.
 - `GET /api/renders/<id>`: consulta estado, progreso y enlace de descarga.
 - `GET /api/renders/<id>/file`: descarga el MP4 si el trabajo terminó.
 
+El servidor acepta únicamente el host local `127.0.0.1` en su puerto de escucha.
+Para `POST /api/renders`, también valida `Origin` cuando está presente; los
+clientes CLI pueden omitirlo.
+
 Solo se permite un render simultáneo; una petición concurrente devuelve `409`.
 Los trabajos y el progreso se guardan en memoria y se pierden al reiniciar el
 servidor.

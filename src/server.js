@@ -44,9 +44,16 @@ async function readJsonBody(request, maximumBytes) {
 }
 
 function createHttpServer({ config, jobs, logger }) {
-  return http.createServer(async (request, response) => {
+  const server = http.createServer(async (request, response) => {
     try {
-      const requestUrl = new URL(request.url, 'http://127.0.0.1');
+      const port = server.address()?.port ?? config.server.port;
+      const expectedHost = `${config.server.host}:${port}`;
+      const expectedOrigin = `http://${expectedHost}`;
+      if (request.headers.host !== expectedHost) {
+        throw new HttpError(403, 'Host not allowed');
+      }
+
+      const requestUrl = new URL(request.url, expectedOrigin);
       const pathname = requestUrl.pathname;
 
       if (pathname === '/' && request.method === 'GET') {
@@ -71,6 +78,11 @@ function createHttpServer({ config, jobs, logger }) {
       }
 
       if (pathname === '/api/renders' && request.method === 'POST') {
+        const origin = request.headers.origin;
+        if (origin !== undefined && origin !== expectedOrigin) {
+          throw new HttpError(403, 'Origin not allowed');
+        }
+
         const body = await readJsonBody(request, config.limits.maxRequestBytes);
         const render = validateRenderRequest(body, config);
         const job = jobs.start(render);
@@ -143,6 +155,8 @@ function createHttpServer({ config, jobs, logger }) {
       sendJson(response, statusCode, { error: message });
     }
   });
+
+  return server;
 }
 
 async function startServer() {

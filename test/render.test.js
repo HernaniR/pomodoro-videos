@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
+const http = require('node:http');
 const { mkdtemp, mkdir, rm } = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -151,6 +152,52 @@ test('progress reports the work-to-break boundary and a bounded percentage', () 
   assert.equal(job.progressPercent, 99.9);
 });
 
+test('HTTP server restricts Host and Origin while allowing local and CLI clients', async (t) => {
+  const config = createTestConfig(os.tmpdir());
+  const startedRenders = [];
+  const jobs = {
+    start(render) {
+      startedRenders.push(render);
+      return { id: `test-${startedRenders.length}`, status: 'running' };
+    },
+  };
+  const server = createHttpServer({ config, jobs, logger: silentLogger });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const requestWithHost = (host) => new Promise((resolve, reject) => {
+    const request = http.get({
+      hostname: '127.0.0.1',
+      port,
+      path: '/api/config',
+      headers: { Host: host },
+    }, (response) => {
+      response.resume();
+      response.once('end', () => resolve(response.statusCode));
+    });
+    request.once('error', reject);
+  });
+  const renderRequest = (headers = {}) => fetch(`${baseUrl}/api/renders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({ workSeconds: 4, breakSeconds: 2 }),
+  });
+
+  assert.equal(await requestWithHost('attacker.example'), 403);
+  assert.equal(await requestWithHost(`127.0.0.1:${port + 1}`), 403);
+
+  const externalOrigin = await renderRequest({ Origin: 'https://attacker.example' });
+  assert.equal(externalOrigin.status, 403);
+  assert.equal(startedRenders.length, 0);
+
+  const localOrigin = await renderRequest({ Origin: baseUrl });
+  assert.equal(localOrigin.status, 202);
+  const cliRequest = await renderRequest();
+  assert.equal(cliRequest.status, 202);
+  assert.equal(startedRenders.length, 2);
+});
+
 test('renders a short MP4 with exact timing, dimensions, FPS, countdown, and phase change', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-render-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -233,7 +280,7 @@ test('API validates JSON, returns progress, and serves only completed output', a
 
   const startResponse = await fetch(`${baseUrl}/api/renders`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Origin: baseUrl },
     body: JSON.stringify({ workSeconds: 4, breakSeconds: 2 }),
   });
   assert.equal(startResponse.status, 202);
