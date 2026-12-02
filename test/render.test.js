@@ -6,7 +6,11 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { loadConfig, validateConfig } = require('../src/config');
-const { buildTimerText } = require('../src/render/ffmpeg');
+const { buildFfmpegArgs, buildTimerText } = require('../src/render/ffmpeg');
+const {
+  DEFAULT_BACKGROUND_ID,
+  listBackgrounds,
+} = require('../src/render/backgrounds');
 const { RenderJobs } = require('../src/render/jobs');
 const { createHttpServer } = require('../src/server');
 const { validateRenderRequest, HttpError } = require('../src/validation');
@@ -55,7 +59,7 @@ async function waitForJob(jobs, id, timeoutMs = 15000) {
 function runFfmpeg(args) {
   const result = spawnSync('ffmpeg', ['-hide_banner', '-v', 'error', ...args], {
     encoding: null,
-    maxBuffer: 2 * 1024 * 1024,
+    maxBuffer: 8 * 1024 * 1024,
   });
   assert.equal(result.status, 0, result.stderr?.toString() ?? 'FFmpeg failed');
   return result.stdout;
@@ -111,10 +115,24 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
 
   assert.deepEqual(
     validateRenderRequest({ workSeconds: 10, breakColor: '#aabbcc' }, config),
-    { ...config.render, workSeconds: 10, breakColor: '#AABBCC' },
+    {
+      ...config.render,
+      workSeconds: 10,
+      breakColor: '#AABBCC',
+      backgroundId: DEFAULT_BACKGROUND_ID,
+    },
   );
+  assert.equal(validateRenderRequest({ backgroundId: 'forest' }, config).backgroundId, 'forest');
   assert.throws(
     () => validateRenderRequest({ filter: 'movie=/etc/passwd' }, config),
+    (error) => error instanceof HttpError && error.statusCode === 400,
+  );
+  assert.throws(
+    () => validateRenderRequest({ backgroundId: '../../src/server.js' }, config),
+    (error) => error instanceof HttpError && error.statusCode === 400,
+  );
+  assert.throws(
+    () => validateRenderRequest({ backgroundPath: '/tmp/unsafe.jpg' }, config),
     (error) => error instanceof HttpError && error.statusCode === 400,
   );
   assert.throws(
@@ -178,10 +196,13 @@ test('HTTP server restricts Host and Origin while allowing local and CLI clients
     });
     request.once('error', reject);
   });
-  const renderRequest = (headers = {}) => fetch(`${baseUrl}/api/renders`, {
+  const renderRequest = (
+    headers = {},
+    body = { workSeconds: 4, breakSeconds: 2 },
+  ) => fetch(`${baseUrl}/api/renders`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify({ workSeconds: 4, breakSeconds: 2 }),
+    body: JSON.stringify(body),
   });
 
   assert.equal(await requestWithHost('attacker.example'), 403);
@@ -193,9 +214,17 @@ test('HTTP server restricts Host and Origin while allowing local and CLI clients
 
   const localOrigin = await renderRequest({ Origin: baseUrl });
   assert.equal(localOrigin.status, 202);
+  const selectedBackground = await renderRequest(
+    { Origin: baseUrl },
+    { workSeconds: 4, breakSeconds: 2, backgroundId: 'forest' },
+  );
+  assert.equal(selectedBackground.status, 202);
   const cliRequest = await renderRequest();
   assert.equal(cliRequest.status, 202);
-  assert.equal(startedRenders.length, 2);
+  assert.equal(startedRenders.length, 3);
+  assert.equal(startedRenders[0].backgroundId, DEFAULT_BACKGROUND_ID);
+  assert.equal(startedRenders[1].backgroundId, 'forest');
+  assert.equal(startedRenders[2].backgroundId, DEFAULT_BACKGROUND_ID);
 });
 
 test('serves public assets with MIME types and rejects private or traversed paths', async (t) => {
@@ -217,6 +246,11 @@ test('serves public assets with MIME types and rejects private or traversed path
   const script = await fetch(`${baseUrl}/app.js`);
   assert.equal(script.status, 200);
   assert.match(script.headers.get('content-type'), /^text\/javascript; charset=utf-8$/);
+
+  const background = await fetch(`${baseUrl}/backgrounds/forest.jpg`);
+  assert.equal(background.status, 200);
+  assert.equal(background.headers.get('content-type'), 'image/jpeg');
+  assert.ok((await background.arrayBuffer()).byteLength > 0);
 
   for (const pathname of [
     '/config/default.json',
@@ -288,6 +322,57 @@ test('renders a short MP4 with exact timing, dimensions, FPS, countdown, and pha
   }
 });
 
+test('renders every pre-defined image background at the configured aspect ratio', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-backgrounds-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = createTestConfig(root);
+  Object.assign(config.render, { width: 1920, height: 1080, fps: 30 });
+  await prepareConfig(config);
+  const jobs = new RenderJobs(config, silentLogger);
+  const imageBackgrounds = listBackgrounds().filter((background) => background.previewUrl);
+  assert.equal(imageBackgrounds.length, 3);
+
+  for (const background of imageBackgrounds) {
+    const started = jobs.start({
+      ...config.render,
+      workSeconds: 1,
+      breakSeconds: 1,
+      backgroundId: background.id,
+    });
+    const completed = await waitForJob(jobs, started.id);
+    assert.equal(completed.status, 'completed', `${background.id} render failed`);
+
+    const probe = spawnSync('ffprobe', [
+      '-v', 'error',
+      '-show_entries', 'format=duration:stream=width,height,r_frame_rate,nb_frames',
+      '-of', 'json',
+      jobs.getOutputPath(started.id),
+    ], { encoding: 'utf8' });
+    assert.equal(probe.status, 0, probe.stderr);
+    const metadata = JSON.parse(probe.stdout);
+    assert.equal(metadata.streams[0].width, config.render.width);
+    assert.equal(metadata.streams[0].height, config.render.height);
+    assert.equal(metadata.streams[0].r_frame_rate, `${config.render.fps}/1`);
+    assert.equal(metadata.streams[0].nb_frames, '60');
+    assert.ok(Math.abs(Number(metadata.format.duration) - 2) < 0.01);
+    assert.notDeepEqual(
+      extractFrame(jobs.getOutputPath(started.id), 0),
+      extractFrame(jobs.getOutputPath(started.id), 30),
+      `${background.id} should retain distinct work and break phases`,
+    );
+
+    const args = buildFfmpegArgs({
+      ...config.render,
+      workSeconds: 1,
+      breakSeconds: 1,
+      backgroundId: background.id,
+    }, path.join(root, 'preview.mp4'));
+    const filterGraph = args[args.indexOf('-filter_complex') + 1];
+    assert.match(filterGraph, /force_original_aspect_ratio=increase,crop=1920:1080/);
+    assert.match(filterGraph, /boxcolor=black@0\.52/);
+  }
+});
+
 test('API validates JSON, returns progress, and serves only completed output', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-api-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -301,7 +386,14 @@ test('API validates JSON, returns progress, and serves only completed output', a
 
   const configResponse = await fetch(`${baseUrl}/api/config`);
   assert.equal(configResponse.status, 200);
-  assert.equal((await configResponse.json()).width, 320);
+  const publicConfig = await configResponse.json();
+  assert.equal(publicConfig.width, 320);
+  assert.equal(publicConfig.defaultBackgroundId, DEFAULT_BACKGROUND_ID);
+  assert.deepEqual(
+    publicConfig.backgrounds.map(({ id }) => id),
+    [DEFAULT_BACKGROUND_ID, 'forest', 'sunset', 'night'],
+  );
+  assert.ok(publicConfig.backgrounds.every((background) => !Object.hasOwn(background, 'fileName')));
 
   const invalidResponse = await fetch(`${baseUrl}/api/renders`, {
     method: 'POST',
@@ -309,6 +401,13 @@ test('API validates JSON, returns progress, and serves only completed output', a
     body: JSON.stringify({ outputPath: '/tmp/unsafe.mp4' }),
   });
   assert.equal(invalidResponse.status, 400);
+
+  const invalidBackgroundResponse = await fetch(`${baseUrl}/api/renders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ backgroundId: '../output/pomodoro.mp4' }),
+  });
+  assert.equal(invalidBackgroundResponse.status, 400);
 
   const startResponse = await fetch(`${baseUrl}/api/renders`, {
     method: 'POST',

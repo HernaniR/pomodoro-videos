@@ -1,14 +1,14 @@
 # Pomodoro Video Generator
 
-Generador local de vídeos Pomodoro para YouTube. El primer motor produce un
-MP4 H.264 de 30 minutos con 25 minutos de trabajo y 5 minutos de descanso,
-fondos de color y un contador regresivo integrado en los fotogramas.
+Generador local de vídeos Pomodoro para YouTube. El motor produce un MP4 H.264
+con bloques de trabajo y descanso, contador regresivo y fondos visuales
+predefinidos, además del fondo sólido configurable original.
 
 ## Requisitos
 
 - Node.js 26.13.1 LTS o posterior.
-- FFmpeg 6.1.1 disponible en `PATH`, con los filtros `color`, `drawtext` y
-  `concat`, y el encoder `libx264`.
+- FFmpeg 6.1.1 disponible en `PATH`, con los filtros `color`, `scale`, `crop`,
+  `drawtext` y `concat`, y el encoder `libx264`.
 - `ffprobe` para inspeccionar metadatos de los vídeos.
 - Fuente DejaVu Sans disponible para el filtro `drawtext`.
 
@@ -59,14 +59,17 @@ actual. Al terminar, el MP4 queda en `output/pomodoro-<id>.mp4`. El render
 predeterminado es 1920x1080, 30 FPS, H.264, trabajo 25:00 y descanso 05:00.
 Detén el servidor con `Ctrl+C`.
 
-Se pueden ajustar las duraciones o los colores con un archivo JSON local:
+Se pueden ajustar las duraciones o los colores con un archivo JSON local. El
+fondo visual puede seleccionarse con un ID permitido; si se omite, se mantiene
+el fondo sólido original:
 
 ```json
 {
   "workSeconds": 10,
   "breakSeconds": 5,
   "workColor": "#263238",
-  "breakColor": "#37474F"
+  "breakColor": "#37474F",
+  "backgroundId": "forest"
 }
 ```
 
@@ -78,13 +81,16 @@ node scripts/render.js render.json
 
 Las duraciones solo aceptan enteros positivos hasta los valores del MVP
 (1500 y 300 segundos). Resolución, FPS, encoder, filtros, rutas y argumentos
-FFmpeg no se reciben del cliente.
+FFmpeg no se reciben del cliente. Los IDs disponibles son `solid`, `forest`,
+`sunset` y `night`; no se aceptan rutas de imagen.
 
 ## API local
 
-- `GET /api/config`: opciones públicas predeterminadas.
+- `GET /api/config`: opciones públicas predeterminadas y catálogo de fondos.
 - `POST /api/renders`: inicia un trabajo y devuelve `202` con su identificador.
-  Acepta un JSON opcional con las mismas claves del archivo de configuración.
+  Acepta un JSON opcional con las duraciones, colores y un `backgroundId`
+  permitido. Omitir el ID conserva el fondo sólido y la compatibilidad con
+  clientes CLI anteriores.
 - `GET /api/renders/<id>`: consulta estado, progreso y enlace de descarga.
 - `GET /api/renders/<id>/file`: descarga el MP4 si el trabajo terminó.
 
@@ -95,6 +101,10 @@ clientes CLI pueden omitirlo.
 Solo se permite un render simultáneo; una petición concurrente devuelve `409`.
 Los trabajos y el progreso se guardan en memoria y se pierden al reiniciar el
 servidor.
+
+Las vistas previas de los fondos están en `public/backgrounds/`. El servidor
+solo publica los tipos estáticos permitidos dentro de `public/`; las rutas de
+FFmpeg se resuelven desde el catálogo controlado, no desde datos del cliente.
 
 ## Pruebas
 

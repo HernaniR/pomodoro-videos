@@ -2,10 +2,11 @@
 
 ## Alcance del MVP
 
-Generar un MP4 local de 30 minutos con 25 minutos de trabajo seguidos de 5
-minutos de descanso. El temporizador forma parte del vídeo y se calcula a partir
+Generar un MP4 local con bloques de trabajo y descanso, contador regresivo y
+fondos visuales predefinidos. El fondo sólido configurable original se mantiene
+como predeterminado. El temporizador forma parte del vídeo y se calcula a partir
 del tiempo de cada segmento de FFmpeg, no del reloj del navegador. La música y
-otros recursos de audio quedan fuera del MVP.
+los fondos personalizados quedan fuera de esta iteración.
 
 ## Auditoría del entorno
 
@@ -18,7 +19,7 @@ Entorno comprobado el 30 de noviembre de 2026:
 | npm | v11.20.0, sin dependencias del proyecto |
 | FFmpeg | v6.1.1-3ubuntu5; ejecutable `/usr/bin/ffmpeg` |
 | Acceso desde Node.js | Correcto con `node:child_process.spawn` |
-| Filtros | `color`, `drawtext`, `concat`, `format` y `fps` disponibles |
+| Filtros | `color`, `scale`, `crop`, `drawtext`, `concat`, `format` y `fps` disponibles |
 | Codificación | `libx264` disponible; también está disponible `aac` |
 | Prueba de filtros | Correcta: fondos de color, texto y concatenación de dos segmentos |
 | Temporizador | Correcta: expresiones `eif` en `drawtext` con minutos y segundos |
@@ -46,9 +47,10 @@ usuario; el repositorio se creó en la ruta elegida
 
 ## Componentes
 
-- **Interfaz:** `public/` contiene la interfaz HTML, CSS y JavaScript sin
-  dependencias; muestra tiempos en minutos y los convierte a segundos para la
-  API local. `scripts/render.js` sigue disponible como cliente CLI en segundos.
+- **Interfaz:** `public/` contiene la interfaz HTML, CSS, JavaScript y las
+  vistas previas originales en `backgrounds/`, sin dependencias; muestra tiempos
+  en minutos y los convierte a segundos para la API local.
+  `scripts/render.js` sigue disponible como cliente CLI en segundos.
 - **Servidor local:** `src/server.js`, usando `node:http`. Gestiona las rutas de
   la API y enlaza exclusivamente `127.0.0.1`; no requiere Express ni middleware
   externo.
@@ -60,6 +62,8 @@ usuario; el repositorio se creó en la ruta elegida
   `409 Conflict`. Los trabajos no sobreviven al reinicio del proceso.
 - **Renderizador:** `src/render/ffmpeg.js`, crea argumentos y filtros a partir
   de opciones validadas, ejecuta FFmpeg y traduce sus eventos y errores.
+  `src/render/backgrounds.js` mantiene el catálogo permitido y resuelve las
+  imágenes desde una ubicación fija.
 - **Salida y registros:** `output/` contiene los MP4 generados y `logs/`
   contiene los registros locales. Son datos de ejecución, no archivos públicos
   del servidor web; ambos están excluidos de Git.
@@ -74,8 +78,11 @@ pomodoro-videos/
 ├── output/               # runtime, ignored by Git
 ├── scripts/
 │   └── render.js         # CLI client
+├── public/
+│   └── backgrounds/      # pre-defined preview/render images
 ├── src/
 │   ├── render/
+│   │   ├── backgrounds.js
 │   │   ├── ffmpeg.js
 │   │   └── jobs.js
 │   ├── config.js
@@ -96,10 +103,12 @@ configurar CORS. El servidor solo acepta `Host: 127.0.0.1:<puerto de escucha>`;
 para `POST /api/renders`, rechaza un `Origin` no local si se envía. El `Origin`
 se puede omitir para mantener la compatibilidad con clientes CLI.
 
-1. `GET /api/config` devuelve solo las opciones que puede mostrar la interfaz.
+1. `GET /api/config` devuelve opciones públicas y el catálogo de fondos, sin
+   rutas internas.
 2. `POST /api/renders` valida el JSON, inicia el trabajo y responde `202
    Accepted` con un identificador opaco. Si ya hay un render activo, responde
-   `409 Conflict`; el MVP no mantiene una cola.
+   `409 Conflict`; el MVP no mantiene una cola. `backgroundId` es opcional; al
+   omitirlo se usa `solid`, igual que en los clientes CLI anteriores.
 3. `GET /api/renders/:id` devuelve estado (`running`, `completed` o `failed`) y
    progreso.
 4. `GET /api/renders/:id/file` entrega el MP4 únicamente para un trabajo
@@ -111,13 +120,15 @@ devolver comandos, rutas internas ni trazas.
 
 ## Renderizado y progreso
 
-El renderizador construye dos fuentes de color `lavfi` con sus duraciones
-correspondientes. Aplica `drawtext` a cada segmento: el contador de trabajo
-parte de 25 minutos y el de descanso de 5 minutos. El contador usa `floor(t)`
-para restar segundos completos desde los timestamps de los fotogramas; al
-comenzar el segundo segmento, su timestamp vuelve a cero y muestra `BREAK` con
-el tiempo de descanso. Un filtro `concat` une ambos segmentos. El vídeo se
-codifica con H.264 (`libx264`), `yuv420p`, preset `ultrafast` y `+faststart`.
+Para `solid`, el renderizador conserva las dos fuentes de color `lavfi`
+originales. Para un fondo visual, usa dos entradas de imagen en bucle del
+catálogo fijo; escala con `force_original_aspect_ratio=increase` y recorta al
+tamaño configurado, sin deformar la imagen. Aplica `drawtext` a cada segmento:
+el contador de trabajo parte del tiempo configurado y el de descanso del suyo.
+El contador usa `floor(t)` para restar segundos completos desde los timestamps
+de los fotogramas; al comenzar el segundo segmento, su timestamp vuelve a cero
+y muestra `BREAK`. Un filtro `concat` une ambos segmentos. El vídeo se codifica
+con H.264 (`libx264`), `yuv420p`, preset `ultrafast` y `+faststart`.
 
 La ejecución usará `spawn` con una lista de argumentos, `shell: false` y stdin
 desconectado (`-nostdin`). Las opciones FFmpeg se construirán en el servidor a
@@ -137,10 +148,11 @@ diagnosticar fallos sin acumular salida ilimitada en memoria.
 
 ## Validación de esta fase
 
-`node --test` ejecuta seis pruebas automáticas sin instalar dependencias. Se
+`node --test` ejecuta nueve pruebas automáticas sin instalar dependencias. Se
 verifican validación de JSON, expresiones del contador, porcentaje y fase,
-render MP4 corto, metadatos exactos, fotogramas comparados contra las etiquetas
-esperadas, flujo de la API, descarga y errores de inicio/código de salida.
+render MP4 corto para cada fondo visual, metadatos exactos, fotogramas comparados
+contra las etiquetas esperadas, flujo de la API, descarga y errores de
+inicio/código de salida.
 
 El vídeo completo se validó con `ffprobe`: duración 1800 segundos, 1920x1080,
 30 FPS, H.264, formato de píxel `yuv420p` y 54.000 fotogramas. Se compararon
@@ -159,8 +171,9 @@ fotograma de trabajo y `BREAK 05:00` en el primer fotograma de descanso.
 - rutas locales de salida y registros, resueltas desde la raíz del proyecto.
 
 El cuerpo de `POST /api/renders` admite solo `workSeconds`, `breakSeconds`,
-`workColor` y `breakColor`. Los tiempos son enteros de 1 a 1500/300 segundos;
-los colores son valores `#RRGGBB`. Esto permite renders de prueba cortos sin
+`workColor`, `breakColor` y el ID opcional `backgroundId` (`solid`, `forest`,
+`sunset` o `night`). Los tiempos son enteros de 1 a 1500/300 segundos; los
+colores son valores `#RRGGBB`. Esto permite renders de prueba cortos sin
 permitir entradas arbitrarias de filtros o rutas. Resolución, FPS y encoder
 permanecen fijados en la configuración del servidor.
 
@@ -176,16 +189,17 @@ serán valores modificables por una solicitud HTTP.
 - Validar el host y puerto HTTP esperados en cada solicitud y restringir el
   origen de las solicitudes que inician renders, sin exigir `Origin` a clientes
   CLI.
-- Servir solo HTML, CSS y JavaScript desde `public/`; normalizar las rutas y
-  comprobar sus destinos reales para impedir traversal o acceso por symlinks.
+- Servir solo HTML, CSS, JavaScript e imágenes JPEG predefinidas desde `public/`;
+  normalizar las rutas y comprobar sus destinos reales para impedir traversal o
+  acceso por symlinks.
 - La API no ofrece servicio de archivos genérico y no publica `src/`, `config/`,
   `logs/` ni el directorio completo de salida. La descarga pasa por el
   identificador de un trabajo completado, nunca por una ruta del cliente.
 - Validar tipo, tamaño y campos del JSON recibido. Rechazar propiedades no
   admitidas y entradas fuera de rango.
-- En el MVP, no aceptar rutas de imágenes o audio desde el navegador. Si se
-  añaden recursos locales en otra fase, deberán restringirse a directorios
-  controlados.
+- No aceptar rutas de imágenes o audio desde el navegador. Los fondos se eligen
+  por ID de catálogo, y sus rutas se resuelven internamente bajo
+  `public/backgrounds/`.
 - Detectar errores de inicio de proceso, código de salida distinto de cero,
   salida prematura y fallos de lectura. Marcar el trabajo como fallido y
   registrar el contexto útil; no convertir un fallo en una respuesta exitosa.
@@ -204,4 +218,5 @@ serán valores modificables por una solicitud HTTP.
   no se ha medido su coste.
 - Los trabajos se mantienen en memoria y se pierden al reiniciar el servidor.
 - La configuración no es editable desde la interfaz en el MVP.
-- La interfaz web, música, animaciones, lotes y miniaturas quedan fuera del MVP.
+- Fondos personalizados, música, animaciones y generación por lotes quedan
+  fuera de esta iteración.

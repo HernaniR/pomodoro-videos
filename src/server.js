@@ -4,6 +4,7 @@ const { mkdir, realpath, stat } = require('node:fs/promises');
 const path = require('node:path');
 const { loadConfig } = require('./config');
 const { createLogger } = require('./logger');
+const { DEFAULT_BACKGROUND_ID, listBackgrounds } = require('./render/backgrounds');
 const { RenderJobs } = require('./render/jobs');
 const { HttpError, validateRenderRequest } = require('./validation');
 
@@ -13,6 +14,7 @@ const STATIC_CONTENT_TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'],
   ['.css', 'text/css; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'],
+  ['.jpg', 'image/jpeg'],
 ]);
 
 function isWithinDirectory(directory, candidate) {
@@ -142,6 +144,8 @@ function createHttpServer({ config, jobs, logger }) {
           fps: config.render.fps,
           workColor: config.render.workColor,
           breakColor: config.render.breakColor,
+          defaultBackgroundId: DEFAULT_BACKGROUND_ID,
+          backgrounds: listBackgrounds(),
         });
         return;
       }

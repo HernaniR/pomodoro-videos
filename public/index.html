@@ -88,21 +88,37 @@
                 <span class="divider-line"></span>
               </div>
 
-              <div class="color-grid">
-                <label class="color-field">
-                  <span class="color-copy">
-                    <span class="field-label">Color de trabajo</span>
-                    <span class="field-hint">Fondo del bloque de enfoque</span>
-                  </span>
-                  <input id="work-color" name="workColor" type="color">
-                </label>
-                <label class="color-field">
-                  <span class="color-copy">
-                    <span class="field-label">Color de descanso</span>
-                    <span class="field-hint">Fondo de la pausa</span>
-                  </span>
-                  <input id="break-color" name="breakColor" type="color">
-                </label>
+              <div class="background-section">
+                <div class="background-copy">
+                  <span class="field-label" id="background-label">Fondo visual</span>
+                  <span class="field-hint">Elige el aspecto de tu vídeo.</span>
+                </div>
+                <div
+                  id="background-options"
+                  class="background-options"
+                  role="radiogroup"
+                  aria-labelledby="background-label"
+                ></div>
+              </div>
+
+              <div id="color-options">
+                <div class="color-grid">
+                  <label class="color-field">
+                    <span class="color-copy">
+                      <span class="field-label">Color de trabajo</span>
+                      <span class="field-hint">Fondo del bloque de enfoque</span>
+                    </span>
+                    <input id="work-color" name="workColor" type="color">
+                  </label>
+                  <label class="color-field">
+                    <span class="color-copy">
+                      <span class="field-label">Color de descanso</span>
+                      <span class="field-hint">Fondo de la pausa</span>
+                    </span>
+                    <input id="break-color" name="breakColor" type="color">
+                  </label>
+                </div>
+                <p class="color-note">Los colores se usan con «Colores originales».</p>
               </div>
 
               <div class="output-spec">

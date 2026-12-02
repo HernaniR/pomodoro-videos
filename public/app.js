@@ -11,6 +11,8 @@ const workMinutesInput = document.querySelector('#work-minutes');
 const breakMinutesInput = document.querySelector('#break-minutes');
 const workColorInput = document.querySelector('#work-color');
 const breakColorInput = document.querySelector('#break-color');
+const backgroundOptions = document.querySelector('#background-options');
+const colorOptions = document.querySelector('#color-options');
 const resolutionValue = document.querySelector('#resolution-value');
 const fpsValue = document.querySelector('#fps-value');
 
@@ -44,6 +46,78 @@ function setBusy(busy) {
     : progress.value > 0
       ? 'Generar otro vídeo'
       : 'Generar vídeo';
+}
+
+function renderBackgroundOptions(backgrounds, defaultBackgroundId) {
+  if (!Array.isArray(backgrounds) || backgrounds.length === 0) {
+    throw new Error('El servidor no proporcionó fondos disponibles.');
+  }
+
+  backgroundOptions.replaceChildren();
+  for (const background of backgrounds) {
+    if (typeof background?.id !== 'string'
+      || typeof background.label !== 'string'
+      || typeof background.description !== 'string'
+      || (background.previewUrl !== null
+        && (typeof background.previewUrl !== 'string'
+          || !background.previewUrl.startsWith('/backgrounds/')
+          || background.previewUrl.includes('..')))) {
+      throw new Error('El catálogo de fondos recibido no tiene el formato esperado.');
+    }
+
+    const label = document.createElement('label');
+    label.className = 'background-card';
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'backgroundId';
+    input.value = background.id;
+    input.checked = background.id === defaultBackgroundId;
+
+    const content = document.createElement('span');
+    content.className = 'background-card-content';
+    const preview = document.createElement('span');
+    preview.className = 'background-preview';
+    if (background.previewUrl) {
+      const image = document.createElement('img');
+      image.src = background.previewUrl;
+      image.alt = '';
+      image.loading = 'lazy';
+      preview.append(image);
+    } else {
+      preview.classList.add('background-preview-solid');
+      preview.dataset.solidPreview = 'true';
+    }
+
+    const copy = document.createElement('span');
+    copy.className = 'background-card-copy';
+    const name = document.createElement('span');
+    name.className = 'background-card-name';
+    name.textContent = background.label;
+    const description = document.createElement('span');
+    description.className = 'background-card-description';
+    description.textContent = background.description;
+    copy.append(name, description);
+    content.append(preview, copy);
+    label.append(input, content);
+    backgroundOptions.append(label);
+  }
+
+  const hasDefaultBackground = Array.from(
+    backgroundOptions.querySelectorAll('input[name="backgroundId"]'),
+  ).some((input) => input.value === defaultBackgroundId);
+  if (!hasDefaultBackground) {
+    throw new Error('El fondo predeterminado no está disponible.');
+  }
+}
+
+function updateAppearanceOptions() {
+  const selectedBackground = backgroundOptions.querySelector('input[name="backgroundId"]:checked');
+  colorOptions.hidden = selectedBackground?.value !== 'solid';
+
+  const solidPreview = backgroundOptions.querySelector('[data-solid-preview]');
+  if (solidPreview) {
+    solidPreview.style.background = `linear-gradient(90deg, ${workColorInput.value} 0 50%, ${breakColorInput.value} 50% 100%)`;
+  }
 }
 
 function responseError(status, payload) {
@@ -88,20 +162,24 @@ async function loadConfig() {
     const requiredNumbers = ['workSeconds', 'breakSeconds', 'width', 'height', 'fps'];
     if (requiredNumbers.some((key) => !Number.isInteger(config[key]))
       || typeof config.workColor !== 'string'
-      || typeof config.breakColor !== 'string') {
+      || typeof config.breakColor !== 'string'
+      || typeof config.defaultBackgroundId !== 'string'
+      || !Array.isArray(config.backgrounds)) {
       throw new Error('La configuración recibida no tiene el formato esperado.');
     }
 
+    renderBackgroundOptions(config.backgrounds, config.defaultBackgroundId);
     workMinutesInput.value = String(config.workSeconds / 60);
     breakMinutesInput.value = String(config.breakSeconds / 60);
     workColorInput.value = config.workColor;
     breakColorInput.value = config.breakColor;
+    updateAppearanceOptions();
     resolutionValue.textContent = `${config.width} × ${config.height}`;
     fpsValue.textContent = `${config.fps} FPS`;
     fields.disabled = false;
     configLoaded = true;
     loadMessage.textContent = 'Configuración cargada desde el servidor local.';
-    setStatus('Ajusta los tiempos y colores para preparar tu vídeo.');
+    setStatus('Ajusta los tiempos y el fondo para preparar tu vídeo.');
     setBusy(false);
   } catch (error) {
     loadMessage.textContent = 'No se pudo cargar la configuración del servidor.';
@@ -109,6 +187,10 @@ async function loadConfig() {
     setStatus('Comprueba que el servidor esté iniciado e inténtalo de nuevo.');
   }
 }
+
+backgroundOptions.addEventListener('change', updateAppearanceOptions);
+workColorInput.addEventListener('input', updateAppearanceOptions);
+breakColorInput.addEventListener('input', updateAppearanceOptions);
 
 function updateRunningStatus(job) {
   const phase = job.phase === 'break' ? 'Descanso' : 'Trabajo';
@@ -175,9 +257,12 @@ form.addEventListener('submit', async (event) => {
   const payload = {
     workSeconds: Number(workMinutesInput.value) * 60,
     breakSeconds: Number(breakMinutesInput.value) * 60,
-    workColor: workColorInput.value,
-    breakColor: breakColorInput.value,
+    backgroundId: backgroundOptions.querySelector('input[name="backgroundId"]:checked')?.value,
   };
+  if (payload.backgroundId === 'solid') {
+    payload.workColor = workColorInput.value;
+    payload.breakColor = breakColorInput.value;
+  }
   if (!Number.isSafeInteger(payload.workSeconds) || !Number.isSafeInteger(payload.breakSeconds)) {
     showError('Los tiempos deben ser números enteros de minutos.');
     return;

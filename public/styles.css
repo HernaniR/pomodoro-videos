@@ -264,6 +264,94 @@ fieldset {
   letter-spacing: 0.13em;
 }
 
+.background-section {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.background-copy {
+  display: grid;
+  gap: 5px;
+}
+
+.background-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 12px;
+}
+
+.background-card {
+  min-width: 0;
+  cursor: pointer;
+}
+
+.background-card input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.background-card-content {
+  display: block;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #fff;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.background-card input:checked + .background-card-content {
+  border-color: var(--green);
+  box-shadow: 0 0 0 2px rgba(47, 109, 84, 0.13);
+}
+
+.background-card input:focus-visible + .background-card-content {
+  outline: 3px solid rgba(47, 109, 84, 0.35);
+  outline-offset: 2px;
+}
+
+.background-preview {
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #263238;
+}
+
+.background-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.background-preview-solid {
+  background: linear-gradient(90deg, #263238 0 50%, #37474f 50% 100%);
+}
+
+.background-card-copy {
+  display: grid;
+  gap: 4px;
+  padding: 9px 10px 10px;
+}
+
+.background-card-name {
+  color: #37433c;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.background-card-description {
+  color: #909890;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
 .divider-line {
   height: 1px;
   flex: 1;
@@ -308,6 +396,17 @@ fieldset {
 .color-field input::-webkit-color-swatch {
   border: 0;
   border-radius: 6px;
+}
+
+.color-note {
+  margin: 9px 0 0;
+  color: #909890;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+#color-options[hidden] {
+  display: none;
 }
 
 .output-spec {

@@ -1,3 +1,5 @@
+const { DEFAULT_BACKGROUND_ID, isBackgroundId } = require('./render/backgrounds');
+
 class HttpError extends Error {
   constructor(statusCode, message) {
     super(message);
@@ -10,7 +12,13 @@ function validateRenderRequest(value, config) {
     throw new HttpError(400, 'Request body must be a JSON object');
   }
 
-  const allowedKeys = new Set(['workSeconds', 'breakSeconds', 'workColor', 'breakColor']);
+  const allowedKeys = new Set([
+    'workSeconds',
+    'breakSeconds',
+    'workColor',
+    'breakColor',
+    'backgroundId',
+  ]);
   for (const key of Object.keys(value)) {
     if (!allowedKeys.has(key)) {
       throw new HttpError(400, `Unsupported render option: ${key}`);
@@ -38,6 +46,14 @@ function validateRenderRequest(value, config) {
       render[key] = value[key].toUpperCase();
     }
   }
+
+  const backgroundId = Object.hasOwn(value, 'backgroundId')
+    ? value.backgroundId
+    : DEFAULT_BACKGROUND_ID;
+  if (!isBackgroundId(backgroundId)) {
+    throw new HttpError(400, 'Invalid backgroundId; expected a supported background ID');
+  }
+  render.backgroundId = backgroundId;
 
   return render;
 }
