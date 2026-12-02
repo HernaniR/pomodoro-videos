@@ -2,6 +2,8 @@ const { DEFAULT_BACKGROUND_ID, isBackgroundId, resolveBackgroundPath } = require
 const {
   DEFAULT_AUDIO_TRACK_ID,
   DEFAULT_AUDIO_VOLUME,
+  DEFAULT_PHASE_CHIMES_ENABLED,
+  DEFAULT_PHASE_CHIME_VOLUME,
   resolveAudioTrackPath,
 } = require('./audio');
 const {
@@ -323,6 +325,17 @@ function buildFilterGraph(render) {
 
   const audioTrackId = render.audioTrackId ?? DEFAULT_AUDIO_TRACK_ID;
   const audioPath = resolveAudioTrackPath(audioTrackId);
+  const phaseChimesEnabled = render.phaseChimesEnabled ?? DEFAULT_PHASE_CHIMES_ENABLED;
+  if (typeof phaseChimesEnabled !== 'boolean') {
+    throw new Error('Invalid phase chime setting');
+  }
+  const phaseChimeVolume = render.phaseChimeVolume ?? DEFAULT_PHASE_CHIME_VOLUME;
+  if (typeof phaseChimeVolume !== 'number' || !Number.isFinite(phaseChimeVolume)
+    || phaseChimeVolume < 0 || phaseChimeVolume > 1) {
+    throw new Error('Invalid phase chime volume');
+  }
+
+  const totalSeconds = render.workSeconds + render.breakSeconds;
   if (audioPath) {
     const audioVolume = render.audioVolume ?? DEFAULT_AUDIO_VOLUME;
     if (typeof audioVolume !== 'number' || !Number.isFinite(audioVolume)
@@ -330,12 +343,31 @@ function buildFilterGraph(render) {
       throw new Error('Invalid audio volume');
     }
 
-    const totalSeconds = render.workSeconds + render.breakSeconds;
     const fadeDuration = Math.min(AUDIO_FADE_SECONDS, totalSeconds);
     const fadeStart = totalSeconds - fadeDuration;
+    const outputLabel = phaseChimesEnabled ? 'ambience' : 'outa';
     graph.push(
-      `[2:a]atrim=duration=${totalSeconds},asetpts=PTS-STARTPTS,volume=${audioVolume},afade=t=out:st=${fadeStart}:d=${fadeDuration}[outa]`,
+      `[2:a]atrim=duration=${totalSeconds},asetpts=PTS-STARTPTS,volume=${audioVolume},afade=t=out:st=${fadeStart}:d=${fadeDuration}[${outputLabel}]`,
     );
+  }
+
+  if (phaseChimesEnabled) {
+    const chimeDurationSeconds = 0.75;
+    const chimeEndSeconds = render.workSeconds + chimeDurationSeconds;
+    const transitionOffset = `(t-${render.workSeconds})`;
+    const chimeAmplitude = `0.18*sin(2*PI*660*${transitionOffset})*exp(-5*${transitionOffset})*min(1\\,(${chimeEndSeconds}-t)/0.25)`;
+    const chimeExpression = `if(between(t\\,${render.workSeconds}\\,${chimeEndSeconds})\\,${chimeAmplitude}\\,0)`;
+    graph.push(
+      `aevalsrc=${chimeExpression}|${chimeExpression}:s=44100:d=${totalSeconds},volume=${phaseChimeVolume}[phasechime]`,
+    );
+  }
+
+  if (audioPath && phaseChimesEnabled) {
+    graph.push(
+      '[ambience][phasechime]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[outa]',
+    );
+  } else if (phaseChimesEnabled) {
+    graph.push('[phasechime]anull[outa]');
   }
 
   return graph.join(';');
@@ -348,6 +380,8 @@ function buildFfmpegArgs(render, temporaryPath) {
   const backgroundPath = resolveBackgroundPath(backgroundId);
   const audioTrackId = render.audioTrackId ?? DEFAULT_AUDIO_TRACK_ID;
   const audioPath = resolveAudioTrackPath(audioTrackId);
+  const phaseChimesEnabled = render.phaseChimesEnabled ?? DEFAULT_PHASE_CHIMES_ENABLED;
+  const hasAudioOutput = Boolean(audioPath || phaseChimesEnabled);
   const inputs = backgroundPath
     ? [
       '-loop', '1',
@@ -377,13 +411,13 @@ function buildFfmpegArgs(render, temporaryPath) {
     ...inputs,
     '-filter_complex', graph,
     '-map', '[outv]',
-    ...(audioPath ? ['-map', '[outa]'] : ['-an']),
+    ...(hasAudioOutput ? ['-map', '[outa]'] : ['-an']),
     '-c:v', 'libx264',
     '-preset', render.preset,
     '-crf', String(render.crf),
     '-pix_fmt', 'yuv420p',
     '-r', String(render.fps),
-    ...(audioPath
+    ...(hasAudioOutput
       ? ['-c:a', 'aac', '-b:a', '192k', '-ar', '44100', '-ac', '2']
       : []),
     '-movflags', '+faststart',

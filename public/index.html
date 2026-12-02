@@ -229,6 +229,42 @@
                 </p>
               </div>
 
+              <div class="section-divider">
+                <span>AVISOS DE FASE</span>
+                <span class="divider-line"></span>
+              </div>
+
+              <div class="audio-settings">
+                <label class="phase-label-toggle">
+                  <input
+                    id="phase-chimes-enabled"
+                    name="phaseChimesEnabled"
+                    type="checkbox"
+                  >
+                  <span>Aviso breve al comenzar el descanso</span>
+                </label>
+                <label class="audio-field">
+                  <span class="audio-volume-heading">
+                    <span class="field-label">Volumen del aviso</span>
+                    <output id="phase-chime-volume-value" for="phase-chime-volume">35%</output>
+                  </span>
+                  <input
+                    id="phase-chime-volume"
+                    name="phaseChimeVolume"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value="35"
+                    aria-describedby="phase-chime-note"
+                  >
+                </label>
+                <p id="phase-chime-note" class="audio-note">
+                  Se mezcla con el audio ambiental, si está activado. No suena
+                  al inicio ni al final del vídeo.
+                </p>
+              </div>
+
               <div class="output-spec">
                 <div class="spec-item">
                   <span class="spec-label">Resolución</span>

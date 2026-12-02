@@ -10,6 +10,9 @@ parte del vídeo y se calcula a partir del tiempo de cada segmento de FFmpeg, no
 del reloj del navegador. Se ofrecen tres estilos visuales predefinidos y
 opciones limitadas para el contador y las etiquetas. No se admiten pistas
 comerciales, múltiples pistas ni fondos personalizados.
+Los avisos de fase sintéticos son opcionales y están desactivados por defecto.
+La estructura actual tiene un único cambio WORK → BREAK; no existe un cambio
+BREAK → WORK dentro del vídeo.
 
 ## Auditoría del entorno
 
@@ -22,7 +25,7 @@ Entorno comprobado el 30 de noviembre de 2026:
 | npm | v11.20.0, sin dependencias del proyecto |
 | FFmpeg | v6.1.1-3ubuntu5; ejecutable `/usr/bin/ffmpeg` |
 | Acceso desde Node.js | Correcto con `node:child_process.spawn` |
-| Filtros | `color`, `scale`, `crop`, `drawtext`, `concat`, `atrim`, `volume`, `afade` y `fps` disponibles |
+| Filtros | `color`, `scale`, `crop`, `drawtext`, `concat`, `atrim`, `volume`, `afade`, `amix`, `aevalsrc` y `fps` disponibles |
 | Codificación | `libx264` y `aac` disponibles |
 | Prueba de filtros | Correcta: fondos de color, texto y concatenación de dos segmentos |
 | Temporizador | Correcta: expresiones `eif` en `drawtext` con minutos y segundos |
@@ -119,10 +122,11 @@ se puede omitir para mantener la compatibilidad con clientes CLI.
 2. `POST /api/renders` valida el JSON, inicia el trabajo y responde `202
    Accepted` con un identificador opaco. Si ya hay un render activo, responde
    `409 Conflict`; el MVP no mantiene una cola. `backgroundId`, `audioTrackId`
-   y las opciones visuales son opcionales: se mantienen el fondo `solid`, el
+   y las opciones visuales y de aviso son opcionales: se mantienen el fondo `solid`, el
    vídeo sin audio y el estilo `classic` al omitirlos, preservando la
    compatibilidad con clientes CLI previos. El volumen es una fracción entre 0
-   y 1.
+   y 1. `phaseChimesEnabled` habilita el aviso de transición y
+   `phaseChimeVolume` establece su volumen independientemente de `audioVolume`.
 3. `GET /api/renders/:id` devuelve estado (`running`, `completed` o `failed`) y
    progreso.
 4. `GET /api/renders/:id/file` entrega el MP4 únicamente para un trabajo
@@ -150,6 +154,18 @@ vídeo y reinicia sus timestamps. Un `afade` lineal atenúa los últimos cinco
 segundos (o la duración completa para clips más cortos). El resultado se mapea
 como AAC estéreo a 44,1 kHz; si no se elige pista, se conserva `-an` y no se
 añade ninguna entrada de audio.
+
+Si `phaseChimesEnabled` está activo, la fuente `aevalsrc` de FFmpeg genera un
+tono breve sin archivos de terceros, limitado al intervalo que empieza en el
+final del bloque WORK. Una envolvente de amplitud suaviza el inicio y la salida;
+`phaseChimeVolume` controla el volumen. Así el tono coincide con el primer
+instante del bloque BREAK. Con audio ambiental, `amix` combina ambas señales
+sin modificar el volumen configurado para la pista; sin pista ambiental, el
+aviso se codifica igualmente como AAC. La fuente tiene la duración total del
+vídeo y emite silencio fuera del aviso, por lo que no se genera ningún tono al
+inicio ni al final. No hay un segundo aviso BREAK → WORK porque el render actual
+solo contiene una transición; eso requeriría una futura funcionalidad de ciclos
+múltiples.
 
 El estilo `classic` conserva la composición centrada original. `soft-card`
 añade placas oscuras translúcidas detrás de los textos y `editorial` usa una
@@ -218,7 +234,9 @@ fotograma de trabajo y `BREAK 05:00` en el primer fotograma de descanso.
 El cuerpo de `POST /api/renders` admite solo `workSeconds`, `breakSeconds`,
 `workColor`, `breakColor` y el ID opcional `backgroundId` (`solid`, `forest`,
 `sunset` o `night`), `audioTrackId` (`none` o `soft-ambience`) y
-`audioVolume` (número finito de 0 a 1). `animationLevelId` acepta `none`,
+`audioVolume` (número finito de 0 a 1), `phaseChimesEnabled` (booleano) y
+`phaseChimeVolume` (número finito de 0 a 1, predeterminado `0.35`).
+`phaseChimesEnabled` es `false` por defecto. `animationLevelId` acepta `none`,
 `subtle` o `dynamic`; su valor predeterminado es `none`. La pista de audio
 predeterminada es `none`; el
 volumen predeterminado es `0.6`. Los campos visuales opcionales son

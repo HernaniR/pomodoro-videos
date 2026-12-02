@@ -6,6 +6,8 @@ const {
 const {
   DEFAULT_AUDIO_TRACK_ID,
   DEFAULT_AUDIO_VOLUME,
+  DEFAULT_PHASE_CHIMES_ENABLED,
+  DEFAULT_PHASE_CHIME_VOLUME,
   isAudioTrackId,
 } = require('./render/audio');
 const {
@@ -45,6 +47,8 @@ function validateRenderRequest(value, config) {
     'backgroundId',
     'audioTrackId',
     'audioVolume',
+    'phaseChimesEnabled',
+    'phaseChimeVolume',
     'animationLevelId',
     'visualStyleId',
     'timerSize',
@@ -106,6 +110,23 @@ function validateRenderRequest(value, config) {
     throw new HttpError(400, 'Invalid audioVolume; expected a number from 0 to 1');
   }
   render.audioVolume = audioVolume;
+
+  const phaseChimesEnabled = Object.hasOwn(value, 'phaseChimesEnabled')
+    ? value.phaseChimesEnabled
+    : DEFAULT_PHASE_CHIMES_ENABLED;
+  if (typeof phaseChimesEnabled !== 'boolean') {
+    throw new HttpError(400, 'Invalid phaseChimesEnabled; expected a boolean');
+  }
+  render.phaseChimesEnabled = phaseChimesEnabled;
+
+  const phaseChimeVolume = Object.hasOwn(value, 'phaseChimeVolume')
+    ? value.phaseChimeVolume
+    : DEFAULT_PHASE_CHIME_VOLUME;
+  if (typeof phaseChimeVolume !== 'number' || !Number.isFinite(phaseChimeVolume)
+    || phaseChimeVolume < 0 || phaseChimeVolume > 1) {
+    throw new HttpError(400, 'Invalid phaseChimeVolume; expected a number from 0 to 1');
+  }
+  render.phaseChimeVolume = phaseChimeVolume;
 
   const animationLevelId = Object.hasOwn(value, 'animationLevelId')
     ? value.animationLevelId

@@ -18,6 +18,8 @@ const {
 const {
   DEFAULT_AUDIO_TRACK_ID,
   DEFAULT_AUDIO_VOLUME,
+  DEFAULT_PHASE_CHIMES_ENABLED,
+  DEFAULT_PHASE_CHIME_VOLUME,
   listAudioTracks,
 } = require('../src/render/audio');
 const {
@@ -145,6 +147,8 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
       backgroundId: DEFAULT_BACKGROUND_ID,
       audioTrackId: DEFAULT_AUDIO_TRACK_ID,
       audioVolume: DEFAULT_AUDIO_VOLUME,
+      phaseChimesEnabled: DEFAULT_PHASE_CHIMES_ENABLED,
+      phaseChimeVolume: DEFAULT_PHASE_CHIME_VOLUME,
       animationLevelId: DEFAULT_ANIMATION_LEVEL_ID,
       visualStyleId: DEFAULT_VISUAL_STYLE_ID,
       timerSize: DEFAULT_TIMER_SIZE,
@@ -172,6 +176,19 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
   assert.equal(audioRender.audioVolume, 0.4);
   assert.equal(validateRenderRequest({ audioVolume: 0 }, config).audioVolume, 0);
   assert.equal(validateRenderRequest({ audioVolume: 1 }, config).audioVolume, 1);
+  assert.equal(
+    validateRenderRequest({ phaseChimesEnabled: true, phaseChimeVolume: 0.5 }, config)
+      .phaseChimesEnabled,
+    true,
+  );
+  assert.equal(
+    validateRenderRequest({ phaseChimeVolume: 0 }, config).phaseChimeVolume,
+    0,
+  );
+  assert.equal(
+    validateRenderRequest({ phaseChimeVolume: 1 }, config).phaseChimeVolume,
+    1,
+  );
   const customizedVisuals = validateRenderRequest({
     visualStyleId: 'editorial',
     timerSize: 145,
@@ -209,6 +226,18 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
   for (const audioVolume of [-0.01, 1.01, '0.5', null, Number.NaN, Number.POSITIVE_INFINITY]) {
     assert.throws(
       () => validateRenderRequest({ audioVolume }, config),
+      (error) => error instanceof HttpError && error.statusCode === 400,
+    );
+  }
+  for (const phaseChimeOptions of [
+    { phaseChimesEnabled: 'true' },
+    { phaseChimeVolume: -0.01 },
+    { phaseChimeVolume: 1.01 },
+    { phaseChimeVolume: '0.5' },
+    { phaseChimeVolume: Number.NaN },
+  ]) {
+    assert.throws(
+      () => validateRenderRequest(phaseChimeOptions, config),
       (error) => error instanceof HttpError && error.statusCode === 400,
     );
   }
@@ -335,9 +364,19 @@ test('HTTP server restricts Host and Origin while allowing local and CLI clients
     },
   );
   assert.equal(selectedVisuals.status, 202);
+  const selectedPhaseChimes = await renderRequest(
+    { Origin: baseUrl },
+    {
+      workSeconds: 4,
+      breakSeconds: 2,
+      phaseChimesEnabled: true,
+      phaseChimeVolume: 0.45,
+    },
+  );
+  assert.equal(selectedPhaseChimes.status, 202);
   const cliRequest = await renderRequest();
   assert.equal(cliRequest.status, 202);
-  assert.equal(startedRenders.length, 5);
+  assert.equal(startedRenders.length, 6);
   assert.equal(startedRenders[0].backgroundId, DEFAULT_BACKGROUND_ID);
   assert.equal(startedRenders[0].audioTrackId, DEFAULT_AUDIO_TRACK_ID);
   assert.equal(startedRenders[1].backgroundId, 'forest');
@@ -346,9 +385,13 @@ test('HTTP server restricts Host and Origin while allowing local and CLI clients
   assert.equal(startedRenders[3].visualStyleId, 'editorial');
   assert.equal(startedRenders[3].timerSize, 135);
   assert.equal(startedRenders[3].showPhaseLabels, false);
-  assert.equal(startedRenders[4].backgroundId, DEFAULT_BACKGROUND_ID);
-  assert.equal(startedRenders[4].audioTrackId, DEFAULT_AUDIO_TRACK_ID);
-  assert.equal(startedRenders[4].visualStyleId, DEFAULT_VISUAL_STYLE_ID);
+  assert.equal(startedRenders[4].phaseChimesEnabled, true);
+  assert.equal(startedRenders[4].phaseChimeVolume, 0.45);
+  assert.equal(startedRenders[5].backgroundId, DEFAULT_BACKGROUND_ID);
+  assert.equal(startedRenders[5].audioTrackId, DEFAULT_AUDIO_TRACK_ID);
+  assert.equal(startedRenders[5].phaseChimesEnabled, DEFAULT_PHASE_CHIMES_ENABLED);
+  assert.equal(startedRenders[5].phaseChimeVolume, DEFAULT_PHASE_CHIME_VOLUME);
+  assert.equal(startedRenders[5].visualStyleId, DEFAULT_VISUAL_STYLE_ID);
 });
 
 test('serves public assets with MIME types and rejects private or traversed paths', async (t) => {
@@ -683,6 +726,99 @@ test('renders optional ambient audio in sync with video and encodes AAC', async 
   assert.match(filterGraph, /\[2:a\]atrim=duration=6,asetpts=PTS-STARTPTS,volume=0\.4,afade=t=out:st=1:d=5\[outa\]/);
 });
 
+test('renders a quiet phase chime at the work-to-break boundary without ambient audio', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-phase-chime-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = createTestConfig(root);
+  await prepareConfig(config);
+  const jobs = new RenderJobs(config, silentLogger);
+  const render = {
+    ...config.render,
+    phaseChimesEnabled: true,
+    phaseChimeVolume: 0.5,
+  };
+  const started = jobs.start(render);
+  const completed = await waitForJob(jobs, started.id);
+  assert.equal(completed.status, 'completed', completed.error);
+
+  const videoPath = jobs.getOutputPath(started.id);
+  const probe = spawnSync('ffprobe', [
+    '-v', 'error',
+    '-show_entries', 'format=duration:stream=codec_type,codec_name,duration',
+    '-of', 'json',
+    videoPath,
+  ], { encoding: 'utf8' });
+  assert.equal(probe.status, 0, probe.stderr);
+  const metadata = JSON.parse(probe.stdout);
+  const video = metadata.streams.find((stream) => stream.codec_type === 'video');
+  const audio = metadata.streams.find((stream) => stream.codec_type === 'audio');
+  assert.equal(video.codec_name, 'h264');
+  assert.equal(audio.codec_name, 'aac');
+  assert.ok(Math.abs(Number(video.duration) - 6) < 0.01);
+  assert.ok(Math.abs(Number(audio.duration) - Number(video.duration)) < 0.1);
+
+  const args = buildFfmpegArgs(render, path.join(root, 'phase-chime-probe.mp4'));
+  const filterGraph = args[args.indexOf('-filter_complex') + 1];
+  assert.match(filterGraph, /between\(t\\,4\\,4\.75\)/);
+  assert.match(filterGraph, /volume=0\.5\[phasechime\]/);
+  assert.ok(filterGraph.includes('[phasechime]anull[outa]'));
+  assert.ok(!args.includes('-an'));
+
+  const extractAudio = (startSeconds, durationSeconds) => runFfmpeg([
+    '-i', videoPath,
+    '-ss', String(startSeconds),
+    '-t', String(durationSeconds),
+    '-map', '0:a:0',
+    '-f', 's16le',
+    '-acodec', 'pcm_s16le',
+    '-ac', '2',
+    '-ar', '44100',
+    'pipe:1',
+  ]);
+  const maximumSample = (samples) => {
+    let maximum = 0;
+    for (let offset = 0; offset < samples.length; offset += 2) {
+      maximum = Math.max(maximum, Math.abs(samples.readInt16LE(offset)));
+    }
+    return maximum;
+  };
+  assert.equal(maximumSample(extractAudio(0.5, 0.5)), 0, 'there should be no chime at video start');
+  assert.equal(
+    maximumSample(extractAudio(3.8, 0.15)),
+    0,
+    'the chime should not start before the work-to-break boundary',
+  );
+  assert.ok(
+    maximumSample(extractAudio(4.05, 0.2)) > 100,
+    'the chime should start at the phase boundary',
+  );
+  assert.equal(maximumSample(extractAudio(5.1, 0.4)), 0, 'there should be no chime at video end');
+
+  const mixedRender = {
+    ...render,
+    audioTrackId: 'soft-ambience',
+    audioVolume: 0.2,
+  };
+  const mixedGraph = buildFilterGraph(mixedRender);
+  assert.match(mixedGraph, /volume=0\.2,afade=t=out:st=1:d=5\[ambience\]/);
+  assert.match(mixedGraph, /volume=0\.5\[phasechime\]/);
+  assert.match(mixedGraph, /\[ambience\]\[phasechime\]amix=inputs=2/);
+
+  const mixedJob = jobs.start(mixedRender);
+  const mixedCompleted = await waitForJob(jobs, mixedJob.id);
+  assert.equal(mixedCompleted.status, 'completed', mixedCompleted.error);
+  const mixedProbe = spawnSync('ffprobe', [
+    '-v', 'error',
+    '-show_entries', 'stream=codec_type,codec_name,duration',
+    '-of', 'json',
+    jobs.getOutputPath(mixedJob.id),
+  ], { encoding: 'utf8' });
+  assert.equal(mixedProbe.status, 0, mixedProbe.stderr);
+  const mixedStreams = JSON.parse(mixedProbe.stdout).streams;
+  assert.equal(mixedStreams.length, 2);
+  assert.ok(mixedStreams.some((stream) => stream.codec_type === 'audio' && stream.codec_name === 'aac'));
+});
+
 test('API validates JSON, returns progress, and serves only completed output', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-api-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -706,6 +842,8 @@ test('API validates JSON, returns progress, and serves only completed output', a
   assert.ok(publicConfig.backgrounds.every((background) => !Object.hasOwn(background, 'fileName')));
   assert.equal(publicConfig.defaultAudioTrackId, DEFAULT_AUDIO_TRACK_ID);
   assert.equal(publicConfig.defaultAudioVolume, DEFAULT_AUDIO_VOLUME);
+  assert.equal(publicConfig.defaultPhaseChimesEnabled, DEFAULT_PHASE_CHIMES_ENABLED);
+  assert.equal(publicConfig.defaultPhaseChimeVolume, DEFAULT_PHASE_CHIME_VOLUME);
   assert.deepEqual(
     publicConfig.audioTracks.map(({ id }) => id),
     [DEFAULT_AUDIO_TRACK_ID, 'soft-ambience'],
@@ -764,6 +902,18 @@ test('API validates JSON, returns progress, and serves only completed output', a
       body: JSON.stringify(audioOptions),
     });
     assert.equal(invalidAudioResponse.status, 400);
+  }
+
+  for (const phaseChimeOptions of [
+    { phaseChimesEnabled: 'yes' },
+    { phaseChimeVolume: 1.1 },
+  ]) {
+    const invalidPhaseChimeResponse = await fetch(`${baseUrl}/api/renders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(phaseChimeOptions),
+    });
+    assert.equal(invalidPhaseChimeResponse.status, 400);
   }
 
   for (const visualOptions of [

@@ -7,6 +7,8 @@ const { createLogger } = require('./logger');
 const {
   DEFAULT_AUDIO_TRACK_ID,
   DEFAULT_AUDIO_VOLUME,
+  DEFAULT_PHASE_CHIMES_ENABLED,
+  DEFAULT_PHASE_CHIME_VOLUME,
   listAudioTracks,
 } = require('./render/audio');
 const { DEFAULT_BACKGROUND_ID, listBackgrounds } = require('./render/backgrounds');
@@ -172,6 +174,8 @@ function createHttpServer({ config, jobs, logger }) {
           defaultAudioTrackId: DEFAULT_AUDIO_TRACK_ID,
           defaultAudioVolume: DEFAULT_AUDIO_VOLUME,
           audioTracks: listAudioTracks(),
+          defaultPhaseChimesEnabled: DEFAULT_PHASE_CHIMES_ENABLED,
+          defaultPhaseChimeVolume: DEFAULT_PHASE_CHIME_VOLUME,
           defaultAnimationLevelId: DEFAULT_ANIMATION_LEVEL_ID,
           animationLevels: listAnimationLevels(),
           defaultVisualStyleId: DEFAULT_VISUAL_STYLE_ID,

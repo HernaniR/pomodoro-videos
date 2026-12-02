@@ -2,6 +2,8 @@ const path = require('node:path');
 
 const DEFAULT_AUDIO_TRACK_ID = 'none';
 const DEFAULT_AUDIO_VOLUME = 0.6;
+const DEFAULT_PHASE_CHIMES_ENABLED = false;
+const DEFAULT_PHASE_CHIME_VOLUME = 0.35;
 const AUDIO_TRACKS = Object.freeze([
   {
     id: 'none',
@@ -40,6 +42,8 @@ function resolveAudioTrackPath(id) {
 module.exports = {
   DEFAULT_AUDIO_TRACK_ID,
   DEFAULT_AUDIO_VOLUME,
+  DEFAULT_PHASE_CHIMES_ENABLED,
+  DEFAULT_PHASE_CHIME_VOLUME,
   isAudioTrackId,
   listAudioTracks,
   resolveAudioTrackPath,

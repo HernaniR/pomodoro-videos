@@ -4,6 +4,8 @@ Generador local de vídeos Pomodoro para YouTube. El motor produce un MP4 H.264
 con bloques de trabajo y descanso, contador regresivo y fondos visuales
 predefinidos, además del fondo sólido configurable original. Se puede añadir
 una pista ambiental AAC opcional; por defecto, el vídeo sigue siendo silencioso.
+También se puede activar un aviso sintético al pasar de trabajo a descanso,
+con volumen independiente de la pista ambiental; viene desactivado.
 El estilo visual puede elegirse entre Clásico, Tarjeta suave y Editorial, y el
 contador, la tipografía, las etiquetas de fase y el nivel de animación se
 pueden personalizar.
@@ -12,8 +14,8 @@ pueden personalizar.
 
 - Node.js 26.13.1 LTS o posterior.
 - FFmpeg 6.1.1 disponible en `PATH`, con los filtros `color`, `scale`, `crop`,
-  `drawtext`, `concat`, `fade`, `atrim`, `volume` y `afade`, y los encoders
-  `libx264` y AAC.
+  `drawtext`, `concat`, `fade`, `atrim`, `volume`, `afade`, `amix` y la fuente
+  `aevalsrc`, y los encoders `libx264` y AAC.
 - `ffprobe` para inspeccionar metadatos de los vídeos.
 - Fuentes DejaVu Sans, DejaVu Serif y DejaVu Sans Mono disponibles para
   `drawtext`.
@@ -86,7 +88,9 @@ omite `backgroundId`, se mantiene el fondo sólido original; si se omite
   "workLabel": "ENFOQUE",
   "breakLabel": "PAUSA",
   "audioTrackId": "soft-ambience",
-  "audioVolume": 0.6
+  "audioVolume": 0.6,
+  "phaseChimesEnabled": true,
+  "phaseChimeVolume": 0.35
 }
 ```
 
@@ -107,6 +111,11 @@ las posiciones son `center`, `top` y `bottom`. `timerSize` es un porcentaje
 entre 70 y 150. Las etiquetas admiten de 1 a 16 letras,
 números, espacios, guiones o guiones bajos. El volumen de audio es un número
 entre `0` y `1`. No se aceptan rutas de imagen o audio ni filtros FFmpeg.
+`phaseChimesEnabled` activa un aviso breve al comenzar el descanso y está
+desactivado por defecto; `phaseChimeVolume` ajusta su volumen de `0` a `1`,
+independientemente de `audioVolume`. El aviso se genera con FFmpeg, se mezcla
+con la pista ambiental si está seleccionada y funciona también sin audio
+ambiental. No suena al inicio ni al final del vídeo.
 
 Los niveles `subtle` y `dynamic` desplazan lentamente los fondos de imagen y
 aplican un fundido suave entre trabajo y descanso. Los fondos de color sólido
@@ -120,7 +129,7 @@ permanecen estáticos, pero conservan el fundido. Si no se envía
 - `POST /api/renders`: inicia un trabajo y devuelve `202` con su identificador.
   Acepta un JSON opcional con las duraciones, colores y un `backgroundId`
   permitido, además de `animationLevelId`, otras opciones visuales,
-  `audioTrackId` y `audioVolume`.
+  `audioTrackId`, `audioVolume`, `phaseChimesEnabled` y `phaseChimeVolume`.
   Omitir las nuevas opciones mantiene los valores predeterminados y la
   compatibilidad con clientes CLI anteriores.
 - `GET /api/renders/<id>`: consulta estado, progreso y enlace de descarga.
@@ -155,8 +164,13 @@ node --test
 
 Las pruebas generan clips breves para comprobar duración, resolución, FPS,
 contador, niveles de animación, movimiento de fondos, fundidos entre fases,
-estilos visuales, posiciones, fuentes, etiquetas, salida silenciosa y audio
-AAC, API y errores de FFmpeg.
+estilos visuales, posiciones, fuentes, etiquetas, salida silenciosa, audio
+ambiental, sincronización del aviso de fase, AAC, API y errores de FFmpeg.
+
+El render actual contiene un único bloque de trabajo seguido de un descanso;
+por tanto, solo tiene una transición interna y admite el aviso WORK → BREAK.
+Un aviso BREAK → WORK requeriría añadir ciclos al vídeo, fuera del alcance
+actual.
 
 ## Archivos de ejecución
 

@@ -26,6 +26,9 @@ const breakLabelInput = document.querySelector('#break-label');
 const audioTrackSelect = document.querySelector('#audio-track');
 const audioVolumeInput = document.querySelector('#audio-volume');
 const audioVolumeValue = document.querySelector('#audio-volume-value');
+const phaseChimesEnabledInput = document.querySelector('#phase-chimes-enabled');
+const phaseChimeVolumeInput = document.querySelector('#phase-chime-volume');
+const phaseChimeVolumeValue = document.querySelector('#phase-chime-volume-value');
 const resolutionValue = document.querySelector('#resolution-value');
 const fpsValue = document.querySelector('#fps-value');
 
@@ -252,6 +255,11 @@ function updateAudioControls() {
   audioVolumeValue.textContent = `${audioVolumeInput.value}%`;
 }
 
+function updatePhaseChimeControls() {
+  phaseChimeVolumeInput.disabled = !phaseChimesEnabledInput.checked;
+  phaseChimeVolumeValue.textContent = `${phaseChimeVolumeInput.value}%`;
+}
+
 function responseError(status, payload) {
   const detail = typeof payload?.error === 'string' ? payload.error : '';
   let message;
@@ -302,6 +310,10 @@ async function loadConfig() {
       || config.defaultAudioVolume < 0
       || config.defaultAudioVolume > 1
       || !Array.isArray(config.audioTracks)
+      || typeof config.defaultPhaseChimesEnabled !== 'boolean'
+      || !Number.isFinite(config.defaultPhaseChimeVolume)
+      || config.defaultPhaseChimeVolume < 0
+      || config.defaultPhaseChimeVolume > 1
       || typeof config.defaultAnimationLevelId !== 'string'
       || !Array.isArray(config.animationLevels)
       || typeof config.defaultVisualStyleId !== 'string'
@@ -356,9 +368,12 @@ async function loadConfig() {
     workLabelInput.value = config.defaultWorkLabel;
     breakLabelInput.value = config.defaultBreakLabel;
     audioVolumeInput.value = String(Math.round(config.defaultAudioVolume * 100));
+    phaseChimesEnabledInput.checked = config.defaultPhaseChimesEnabled;
+    phaseChimeVolumeInput.value = String(Math.round(config.defaultPhaseChimeVolume * 100));
     updateAppearanceOptions();
     updateVisualControls();
     updateAudioControls();
+    updatePhaseChimeControls();
     resolutionValue.textContent = `${config.width} × ${config.height}`;
     fpsValue.textContent = `${config.fps} FPS`;
     fields.disabled = false;
@@ -380,6 +395,8 @@ timerSizeInput.addEventListener('input', updateVisualControls);
 showPhaseLabelsInput.addEventListener('change', updateVisualControls);
 audioTrackSelect.addEventListener('change', updateAudioControls);
 audioVolumeInput.addEventListener('input', updateAudioControls);
+phaseChimesEnabledInput.addEventListener('change', updatePhaseChimeControls);
+phaseChimeVolumeInput.addEventListener('input', updatePhaseChimeControls);
 
 function updateRunningStatus(job) {
   const phase = job.phase === 'break' ? 'Descanso' : 'Trabajo';
@@ -454,6 +471,8 @@ form.addEventListener('submit', async (event) => {
     fontId: fontSelect.value,
     showPhaseLabels: showPhaseLabelsInput.checked,
     audioTrackId: audioTrackSelect.value,
+    phaseChimesEnabled: phaseChimesEnabledInput.checked,
+    phaseChimeVolume: Number(phaseChimeVolumeInput.value) / 100,
   };
   if (payload.backgroundId === 'solid') {
     payload.workColor = workColorInput.value;
