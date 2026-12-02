@@ -1,0 +1,115 @@
+const DEFAULT_VISUAL_STYLE_ID = 'classic';
+const DEFAULT_FONT_ID = 'sans';
+const DEFAULT_TIMER_SIZE = 100;
+const DEFAULT_TIMER_POSITION = 'center';
+const DEFAULT_SHOW_PHASE_LABELS = true;
+const DEFAULT_WORK_LABEL = 'WORK';
+const DEFAULT_BREAK_LABEL = 'BREAK';
+const MIN_TIMER_SIZE = 70;
+const MAX_TIMER_SIZE = 150;
+
+const VISUAL_STYLES = Object.freeze([
+  {
+    id: 'classic',
+    label: 'Clásico',
+    description: 'Composición centrada del generador original.',
+    labelColor: 'white',
+    timerColor: 'white',
+    labelSizeRatio: 0.055,
+    timerSizeRatio: 0.12,
+    contrast: 'image',
+  },
+  {
+    id: 'soft-card',
+    label: 'Tarjeta suave',
+    description: 'Texto claro sobre placas oscuras translúcidas.',
+    labelColor: '0xDCEFE5',
+    timerColor: 'white',
+    labelSizeRatio: 0.05,
+    timerSizeRatio: 0.12,
+    contrast: 'card',
+  },
+  {
+    id: 'editorial',
+    label: 'Editorial',
+    description: 'Etiqueta cálida y discreta con contador protagonista.',
+    labelColor: '0xF3D9A5',
+    timerColor: 'white',
+    labelSizeRatio: 0.043,
+    timerSizeRatio: 0.13,
+    contrast: 'outline',
+  },
+]);
+
+const FONTS = Object.freeze([
+  { id: 'sans', label: 'DejaVu Sans', family: 'DejaVu Sans' },
+  { id: 'serif', label: 'DejaVu Serif', family: 'DejaVu Serif' },
+  { id: 'mono', label: 'DejaVu Sans Mono', family: 'DejaVu Sans Mono' },
+]);
+
+const TIMER_POSITIONS = Object.freeze([
+  { id: 'center', label: 'Centro', timerY: 'h*0.48', labelY: 'h*0.32' },
+  { id: 'top', label: 'Zona superior', timerY: 'h*0.20', labelY: 'h*0.04' },
+  { id: 'bottom', label: 'Zona inferior', timerY: 'h*0.68', labelY: 'h*0.52' },
+]);
+
+const VISUAL_STYLE_BY_ID = new Map(VISUAL_STYLES.map((style) => [style.id, style]));
+const FONT_BY_ID = new Map(FONTS.map((font) => [font.id, font]));
+const TIMER_POSITION_BY_ID = new Map(TIMER_POSITIONS.map((position) => [position.id, position]));
+
+function isVisualStyleId(id) {
+  return typeof id === 'string' && VISUAL_STYLE_BY_ID.has(id);
+}
+
+function isFontId(id) {
+  return typeof id === 'string' && FONT_BY_ID.has(id);
+}
+
+function isTimerPosition(id) {
+  return typeof id === 'string' && TIMER_POSITION_BY_ID.has(id);
+}
+
+function getVisualStyle(id) {
+  return VISUAL_STYLE_BY_ID.get(id);
+}
+
+function getFont(id) {
+  return FONT_BY_ID.get(id);
+}
+
+function getTimerPosition(id) {
+  return TIMER_POSITION_BY_ID.get(id);
+}
+
+function listVisualStyles() {
+  return VISUAL_STYLES.map(({ id, label, description }) => ({ id, label, description }));
+}
+
+function listFonts() {
+  return FONTS.map(({ id, label }) => ({ id, label }));
+}
+
+function listTimerPositions() {
+  return TIMER_POSITIONS.map(({ id, label }) => ({ id, label }));
+}
+
+module.exports = {
+  DEFAULT_BREAK_LABEL,
+  DEFAULT_FONT_ID,
+  DEFAULT_SHOW_PHASE_LABELS,
+  DEFAULT_TIMER_POSITION,
+  DEFAULT_TIMER_SIZE,
+  DEFAULT_VISUAL_STYLE_ID,
+  DEFAULT_WORK_LABEL,
+  MAX_TIMER_SIZE,
+  MIN_TIMER_SIZE,
+  getFont,
+  getTimerPosition,
+  getVisualStyle,
+  isFontId,
+  isTimerPosition,
+  isVisualStyleId,
+  listFonts,
+  listTimerPositions,
+  listVisualStyles,
+};

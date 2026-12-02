@@ -4,6 +4,22 @@ const {
   DEFAULT_AUDIO_VOLUME,
   isAudioTrackId,
 } = require('./render/audio');
+const {
+  DEFAULT_BREAK_LABEL,
+  DEFAULT_FONT_ID,
+  DEFAULT_SHOW_PHASE_LABELS,
+  DEFAULT_TIMER_POSITION,
+  DEFAULT_TIMER_SIZE,
+  DEFAULT_VISUAL_STYLE_ID,
+  DEFAULT_WORK_LABEL,
+  MAX_TIMER_SIZE,
+  MIN_TIMER_SIZE,
+  isFontId,
+  isTimerPosition,
+  isVisualStyleId,
+} = require('./render/visuals');
+
+const PHASE_LABEL_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} _-]{0,15}$/u;
 
 class HttpError extends Error {
   constructor(statusCode, message) {
@@ -25,6 +41,13 @@ function validateRenderRequest(value, config) {
     'backgroundId',
     'audioTrackId',
     'audioVolume',
+    'visualStyleId',
+    'timerSize',
+    'timerPosition',
+    'fontId',
+    'showPhaseLabels',
+    'workLabel',
+    'breakLabel',
   ]);
   for (const key of Object.keys(value)) {
     if (!allowedKeys.has(key)) {
@@ -78,6 +101,64 @@ function validateRenderRequest(value, config) {
     throw new HttpError(400, 'Invalid audioVolume; expected a number from 0 to 1');
   }
   render.audioVolume = audioVolume;
+
+  const visualStyleId = Object.hasOwn(value, 'visualStyleId')
+    ? value.visualStyleId
+    : DEFAULT_VISUAL_STYLE_ID;
+  if (!isVisualStyleId(visualStyleId)) {
+    throw new HttpError(400, 'Invalid visualStyleId; expected a supported visual style ID');
+  }
+  render.visualStyleId = visualStyleId;
+
+  const timerSize = Object.hasOwn(value, 'timerSize')
+    ? value.timerSize
+    : DEFAULT_TIMER_SIZE;
+  if (!Number.isInteger(timerSize) || timerSize < MIN_TIMER_SIZE || timerSize > MAX_TIMER_SIZE) {
+    throw new HttpError(
+      400,
+      `Invalid timerSize; expected an integer from ${MIN_TIMER_SIZE} to ${MAX_TIMER_SIZE}`,
+    );
+  }
+  render.timerSize = timerSize;
+
+  const timerPosition = Object.hasOwn(value, 'timerPosition')
+    ? value.timerPosition
+    : DEFAULT_TIMER_POSITION;
+  if (!isTimerPosition(timerPosition)) {
+    throw new HttpError(
+      400,
+      'Invalid timerPosition; expected center, top, or bottom',
+    );
+  }
+  render.timerPosition = timerPosition;
+
+  const fontId = Object.hasOwn(value, 'fontId') ? value.fontId : DEFAULT_FONT_ID;
+  if (!isFontId(fontId)) {
+    throw new HttpError(400, 'Invalid fontId; expected a supported font ID');
+  }
+  render.fontId = fontId;
+
+  const showPhaseLabels = Object.hasOwn(value, 'showPhaseLabels')
+    ? value.showPhaseLabels
+    : DEFAULT_SHOW_PHASE_LABELS;
+  if (typeof showPhaseLabels !== 'boolean') {
+    throw new HttpError(400, 'Invalid showPhaseLabels; expected a boolean');
+  }
+  render.showPhaseLabels = showPhaseLabels;
+
+  for (const [key, defaultValue] of [
+    ['workLabel', DEFAULT_WORK_LABEL],
+    ['breakLabel', DEFAULT_BREAK_LABEL],
+  ]) {
+    const label = Object.hasOwn(value, key) ? value[key] : defaultValue;
+    if (typeof label !== 'string' || !PHASE_LABEL_PATTERN.test(label) || label.trim() !== label) {
+      throw new HttpError(
+        400,
+        `Invalid ${key}; use 1 to 16 letters, numbers, spaces, underscores, or hyphens`,
+      );
+    }
+    render[key] = label;
+  }
 
   return render;
 }

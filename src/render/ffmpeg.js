@@ -4,6 +4,18 @@ const {
   DEFAULT_AUDIO_VOLUME,
   resolveAudioTrackPath,
 } = require('./audio');
+const {
+  DEFAULT_BREAK_LABEL,
+  DEFAULT_FONT_ID,
+  DEFAULT_SHOW_PHASE_LABELS,
+  DEFAULT_TIMER_POSITION,
+  DEFAULT_TIMER_SIZE,
+  DEFAULT_VISUAL_STYLE_ID,
+  DEFAULT_WORK_LABEL,
+  getFont,
+  getTimerPosition,
+  getVisualStyle,
+} = require('./visuals');
 
 const AUDIO_FADE_SECONDS = 5;
 
@@ -16,20 +28,143 @@ function buildTimerText(durationSeconds) {
   return `%{eif\\:floor(${remaining}/60)\\:d\\:2}\\:%{eif\\:mod(${remaining}\\,60)\\:d\\:2}`;
 }
 
-function buildDrawtext({
+function estimateTextWidth(text, fontId, fontSize) {
+  const widthUnits = [...text].reduce((total, character) => {
+    if (fontId === 'mono') return total + 0.602;
+    if (character === ' ') return total + 0.35;
+    if (character === '_') return total + 0.62;
+    if (character === '-') return total + 0.4;
+    if (character === ':') return total + 0.3;
+    if ('ilI1'.includes(character)) return total + 0.32;
+    if ('MW'.includes(character)) return total + 0.98;
+    if ('mw'.includes(character)) return total + 0.9;
+    if (/\p{N}/u.test(character)) return total + 0.64;
+    if (/\p{Lu}/u.test(character)) return total + 0.68;
+    if (/\p{L}/u.test(character)) return total + 0.58;
+    return total + 0.85;
+  }, 0);
+  return Math.ceil(widthUnits * fontSize);
+}
+
+function buildRoundedRectangleExpression({ width, height, radius, centerY }) {
+  const halfWidth = width / 2;
+  const halfHeight = height / 2;
+  const cornerX = halfWidth - radius;
+  const cornerY = halfHeight - radius;
+  const dx = 'abs(X-W/2)';
+  const dy = `abs(Y-${centerY})`;
+  const cornerDistance = `(${dx}-${cornerX})*(${dx}-${cornerX})+(${dy}-${cornerY})*(${dy}-${cornerY})`;
+
+  return [
+    `lte(${dx}\\,${cornerX})*lte(${dy}\\,${halfHeight})`,
+    `lte(${dx}\\,${halfWidth})*lte(${dy}\\,${cornerY})`,
+    `lte(${cornerDistance}\\,${radius * radius})`,
+  ].join('+');
+}
+
+function buildCardAlphaExpression({
+  width,
+  height,
+  fontId,
+  showPhaseLabels,
+  phaseLabel,
+  labelSize,
+  labelBorder,
+  timerText,
+  timerFontSize,
+  timerBorder,
+  position,
+}) {
+  const panels = [];
+  const addPanel = (text, fontSize, border, y) => {
+    const radius = Math.max(2, Math.round(height * 0.014));
+    const panelWidth = Math.min(
+      width - radius * 2,
+      estimateTextWidth(text, fontId, fontSize) + border * 2,
+    );
+    const panelHeight = fontSize + border * 2;
+    const panelRadius = Math.min(radius, Math.floor(panelWidth / 2), Math.floor(panelHeight / 2));
+    const yRatio = Number(y.match(/^h\*([0-9.]+)$/)?.[1]);
+    if (!Number.isFinite(yRatio)) {
+      throw new Error('Unsupported timer position');
+    }
+
+    const top = yRatio * height - border;
+    panels.push({
+      top,
+      bottom: top + panelHeight,
+      width: panelWidth,
+      height: panelHeight,
+      radius: panelRadius,
+      centerY: top + panelHeight / 2,
+    });
+  };
+
+  if (showPhaseLabels) {
+    addPanel(phaseLabel, labelSize, labelBorder, position.labelY);
+  }
+  addPanel(timerText, timerFontSize, timerBorder, position.timerY);
+
+  const top = Math.floor(Math.min(...panels.map((panel) => panel.top)));
+  const bottom = Math.ceil(Math.max(...panels.map((panel) => panel.bottom)));
+  return {
+    alpha: `gt(${panels.map((panel) => buildRoundedRectangleExpression({
+      width: panel.width,
+      height: panel.height,
+      radius: panel.radius,
+      centerY: panel.centerY - top,
+    })).join('+')}\\,0)*148`,
+    height: bottom - top,
+    top,
+    width: Math.max(...panels.map((panel) => panel.width)),
+  };
+}
+
+function getDrawtextParts({
   phase,
   durationSeconds,
   width,
   height,
+  fps,
   imageBackground = false,
-}) {
-  const labelSize = Math.round(height * 0.055);
-  const timerSize = Math.round(height * 0.12);
-  const phaseLabel = phase === 'work' ? 'WORK' : 'BREAK';
+  visualStyleId = DEFAULT_VISUAL_STYLE_ID,
+  timerSize = DEFAULT_TIMER_SIZE,
+  timerPosition = DEFAULT_TIMER_POSITION,
+  fontId = DEFAULT_FONT_ID,
+  showPhaseLabels = DEFAULT_SHOW_PHASE_LABELS,
+  workLabel = DEFAULT_WORK_LABEL,
+  breakLabel = DEFAULT_BREAK_LABEL,
+}, roundedCards = false) {
+  const visualStyle = getVisualStyle(visualStyleId);
+  const font = getFont(fontId);
+  const position = getTimerPosition(timerPosition);
+  if (!visualStyle || !font || !position) {
+    throw new Error('Unsupported visual render option');
+  }
+
+  const labelSize = Math.round(height * visualStyle.labelSizeRatio);
+  const timerFontSize = Math.round(height * visualStyle.timerSizeRatio * timerSize / 100);
+  const phaseLabel = phase === 'work' ? workLabel : breakLabel;
   const timer = buildTimerText(durationSeconds);
-  const contrastStyle = imageBackground
+  const fontOption = `font='${font.family}'`;
+  const softLabelBorder = Math.max(4, Math.round(height * 0.025));
+  const softTimerBorder = Math.max(5, Math.round(height * 0.03));
+  const editorialLabelBorder = Math.max(1, Math.round(height * 0.002));
+  const editorialTimerBorder = Math.max(2, Math.round(height * 0.003));
+  const labelEffects = visualStyle.contrast === 'image' && imageBackground
     ? ':box=1:boxcolor=black@0.52:boxborderw=10:shadowcolor=black@0.9:shadowx=2:shadowy=2'
-    : '';
+    : visualStyle.contrast === 'card'
+      ? `${roundedCards ? '' : `:box=1:boxcolor=black@0.58:boxborderw=${softLabelBorder}`}:shadowcolor=black@0.85:shadowx=2:shadowy=2`
+      : visualStyle.contrast === 'outline'
+        ? `:borderw=${editorialLabelBorder}:bordercolor=black@0.88:shadowcolor=black@0.9:shadowx=2:shadowy=2`
+        : '';
+  const timerEffects = visualStyle.contrast === 'image' && imageBackground
+    ? ':box=1:boxcolor=black@0.52:boxborderw=10:shadowcolor=black@0.9:shadowx=2:shadowy=2'
+    : visualStyle.contrast === 'card'
+      ? `${roundedCards ? '' : `:box=1:boxcolor=black@0.58:boxborderw=${softTimerBorder}`}:shadowcolor=black@0.85:shadowx=2:shadowy=2`
+      : visualStyle.contrast === 'outline'
+        ? `:borderw=${editorialTimerBorder}:bordercolor=black@0.88:shadowcolor=black@0.9:shadowx=3:shadowy=3`
+        : '';
   const scaleFilters = imageBackground
     ? `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},setsar=1`
     : '';
@@ -37,12 +172,62 @@ function buildDrawtext({
     ? 'format=yuv420p'
     : `scale=${width}:${height},format=yuv420p`;
 
-  return [
+  const textFilters = [];
+  if (showPhaseLabels) {
+    textFilters.push(
+      `drawtext=${fontOption}:text='${phaseLabel}':fontcolor=${visualStyle.labelColor}:fontsize=${labelSize}:x=(w-text_w)/2:y=${position.labelY}${labelEffects}`,
+    );
+  }
+  textFilters.push(
+    `drawtext=${fontOption}:text='${timer}':fontcolor=${visualStyle.timerColor}:fontsize=${timerFontSize}:x=(w-text_w)/2:y=${position.timerY}${timerEffects}`,
+  );
+
+  return {
     scaleFilters,
-    `drawtext=font='DejaVu Sans':text='${phaseLabel}':fontcolor=white:fontsize=${labelSize}:x=(w-text_w)/2:y=h*0.32${contrastStyle}`,
-    `drawtext=font='DejaVu Sans':text='${timer}':fontcolor=white:fontsize=${timerSize}:x=(w-text_w)/2:y=h*0.48${contrastStyle}`,
     outputFilters,
-  ].filter(Boolean).join(',');
+    textFilters,
+    cardOverlay: visualStyle.contrast === 'card' && roundedCards
+      ? buildCardAlphaExpression({
+        width,
+        height,
+        fontId,
+        showPhaseLabels,
+        phaseLabel,
+        labelSize,
+        labelBorder: softLabelBorder,
+        timerText: '00:00',
+        timerFontSize,
+        timerBorder: softTimerBorder,
+        position,
+      })
+      : null,
+  };
+}
+
+function buildDrawtext(options) {
+  const { scaleFilters, outputFilters, textFilters } = getDrawtextParts(options);
+  return [scaleFilters, ...textFilters, outputFilters].filter(Boolean).join(',');
+}
+
+function buildPhaseGraph(inputIndex, outputName, options) {
+  const parts = getDrawtextParts(options, true);
+  if (!parts.cardOverlay) {
+    return [`[${inputIndex}:v]${[
+      parts.scaleFilters,
+      ...parts.textFilters,
+      parts.outputFilters,
+    ].filter(Boolean).join(',')}[${outputName}]`];
+  }
+
+  const baseName = `${outputName}base`;
+  const cardsName = `${outputName}cards`;
+  const overlayName = `${outputName}overlay`;
+  return [
+    `[${inputIndex}:v]${parts.scaleFilters || 'null'}[${baseName}]`,
+    `color=c=black@0:s=${parts.cardOverlay.width}x${parts.cardOverlay.height}:r=${options.fps}:d=${options.durationSeconds},format=rgba,geq=r=0:g=0:b=0:a='${parts.cardOverlay.alpha}'[${cardsName}]`,
+    `[${baseName}][${cardsName}]overlay=x=(main_w-overlay_w)/2:y=${parts.cardOverlay.top}:shortest=1:format=auto[${overlayName}]`,
+    `[${overlayName}]${[...parts.textFilters, parts.outputFilters].filter(Boolean).join(',')}[${outputName}]`,
+  ];
 }
 
 function buildFilterGraph(render) {
@@ -53,20 +238,36 @@ function buildFilterGraph(render) {
   const imageBackground = resolveBackgroundPath(backgroundId) !== null;
 
   const graph = [
-    `[0:v]${buildDrawtext({
+    ...buildPhaseGraph(0, 'work', {
       phase: 'work',
       durationSeconds: render.workSeconds,
       width: render.width,
       height: render.height,
+      fps: render.fps,
       imageBackground,
-    })}[work]`,
-    `[1:v]${buildDrawtext({
+      visualStyleId: render.visualStyleId,
+      timerSize: render.timerSize,
+      timerPosition: render.timerPosition,
+      fontId: render.fontId,
+      showPhaseLabels: render.showPhaseLabels,
+      workLabel: render.workLabel,
+      breakLabel: render.breakLabel,
+    }),
+    ...buildPhaseGraph(1, 'break', {
       phase: 'break',
       durationSeconds: render.breakSeconds,
       width: render.width,
       height: render.height,
+      fps: render.fps,
       imageBackground,
-    })}[break]`,
+      visualStyleId: render.visualStyleId,
+      timerSize: render.timerSize,
+      timerPosition: render.timerPosition,
+      fontId: render.fontId,
+      showPhaseLabels: render.showPhaseLabels,
+      workLabel: render.workLabel,
+      breakLabel: render.breakLabel,
+    }),
     '[work][break]concat=n=2:v=1:a=0[outv]',
   ];
 

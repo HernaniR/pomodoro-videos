@@ -10,6 +10,20 @@ const {
   listAudioTracks,
 } = require('./render/audio');
 const { DEFAULT_BACKGROUND_ID, listBackgrounds } = require('./render/backgrounds');
+const {
+  DEFAULT_BREAK_LABEL,
+  DEFAULT_FONT_ID,
+  DEFAULT_SHOW_PHASE_LABELS,
+  DEFAULT_TIMER_POSITION,
+  DEFAULT_TIMER_SIZE,
+  DEFAULT_VISUAL_STYLE_ID,
+  DEFAULT_WORK_LABEL,
+  MAX_TIMER_SIZE,
+  MIN_TIMER_SIZE,
+  listFonts,
+  listTimerPositions,
+  listVisualStyles,
+} = require('./render/visuals');
 const { RenderJobs } = require('./render/jobs');
 const { HttpError, validateRenderRequest } = require('./validation');
 
@@ -154,6 +168,18 @@ function createHttpServer({ config, jobs, logger }) {
           defaultAudioTrackId: DEFAULT_AUDIO_TRACK_ID,
           defaultAudioVolume: DEFAULT_AUDIO_VOLUME,
           audioTracks: listAudioTracks(),
+          defaultVisualStyleId: DEFAULT_VISUAL_STYLE_ID,
+          visualStyles: listVisualStyles(),
+          defaultFontId: DEFAULT_FONT_ID,
+          fonts: listFonts(),
+          timerPositions: listTimerPositions(),
+          defaultTimerSize: DEFAULT_TIMER_SIZE,
+          minTimerSize: MIN_TIMER_SIZE,
+          maxTimerSize: MAX_TIMER_SIZE,
+          defaultTimerPosition: DEFAULT_TIMER_POSITION,
+          defaultShowPhaseLabels: DEFAULT_SHOW_PHASE_LABELS,
+          defaultWorkLabel: DEFAULT_WORK_LABEL,
+          defaultBreakLabel: DEFAULT_BREAK_LABEL,
         });
         return;
       }

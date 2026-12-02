@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { loadConfig, validateConfig } = require('../src/config');
-const { buildFfmpegArgs, buildTimerText } = require('../src/render/ffmpeg');
+const { buildFfmpegArgs, buildFilterGraph, buildTimerText } = require('../src/render/ffmpeg');
 const {
   DEFAULT_BACKGROUND_ID,
   listBackgrounds,
@@ -16,6 +16,20 @@ const {
   DEFAULT_AUDIO_VOLUME,
   listAudioTracks,
 } = require('../src/render/audio');
+const {
+  DEFAULT_BREAK_LABEL,
+  DEFAULT_FONT_ID,
+  DEFAULT_SHOW_PHASE_LABELS,
+  DEFAULT_TIMER_POSITION,
+  DEFAULT_TIMER_SIZE,
+  DEFAULT_VISUAL_STYLE_ID,
+  DEFAULT_WORK_LABEL,
+  MAX_TIMER_SIZE,
+  MIN_TIMER_SIZE,
+  listFonts,
+  listTimerPositions,
+  listVisualStyles,
+} = require('../src/render/visuals');
 const { RenderJobs } = require('../src/render/jobs');
 const { createHttpServer } = require('../src/server');
 const { validateRenderRequest, HttpError } = require('../src/validation');
@@ -127,6 +141,13 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
       backgroundId: DEFAULT_BACKGROUND_ID,
       audioTrackId: DEFAULT_AUDIO_TRACK_ID,
       audioVolume: DEFAULT_AUDIO_VOLUME,
+      visualStyleId: DEFAULT_VISUAL_STYLE_ID,
+      timerSize: DEFAULT_TIMER_SIZE,
+      timerPosition: DEFAULT_TIMER_POSITION,
+      fontId: DEFAULT_FONT_ID,
+      showPhaseLabels: DEFAULT_SHOW_PHASE_LABELS,
+      workLabel: DEFAULT_WORK_LABEL,
+      breakLabel: DEFAULT_BREAK_LABEL,
     },
   );
   assert.equal(validateRenderRequest({ backgroundId: 'forest' }, config).backgroundId, 'forest');
@@ -138,6 +159,24 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
   assert.equal(audioRender.audioVolume, 0.4);
   assert.equal(validateRenderRequest({ audioVolume: 0 }, config).audioVolume, 0);
   assert.equal(validateRenderRequest({ audioVolume: 1 }, config).audioVolume, 1);
+  const customizedVisuals = validateRenderRequest({
+    visualStyleId: 'editorial',
+    timerSize: 145,
+    timerPosition: 'bottom',
+    fontId: 'mono',
+    showPhaseLabels: false,
+    workLabel: 'ENFOQUE',
+    breakLabel: 'PAUSA',
+  }, config);
+  assert.equal(customizedVisuals.visualStyleId, 'editorial');
+  assert.equal(customizedVisuals.timerSize, 145);
+  assert.equal(customizedVisuals.timerPosition, 'bottom');
+  assert.equal(customizedVisuals.fontId, 'mono');
+  assert.equal(customizedVisuals.showPhaseLabels, false);
+  assert.equal(customizedVisuals.workLabel, 'ENFOQUE');
+  assert.equal(customizedVisuals.breakLabel, 'PAUSA');
+  assert.equal(validateRenderRequest({ timerSize: MIN_TIMER_SIZE }, config).timerSize, MIN_TIMER_SIZE);
+  assert.equal(validateRenderRequest({ timerSize: MAX_TIMER_SIZE }, config).timerSize, MAX_TIMER_SIZE);
   assert.throws(
     () => validateRenderRequest({ filter: 'movie=/etc/passwd' }, config),
     (error) => error instanceof HttpError && error.statusCode === 400,
@@ -158,6 +197,25 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
     assert.throws(
       () => validateRenderRequest({ audioVolume }, config),
       (error) => error instanceof HttpError && error.statusCode === 400,
+    );
+  }
+  for (const visualOptions of [
+    { visualStyleId: 'unknown' },
+    { timerSize: 69 },
+    { timerSize: 151 },
+    { timerSize: '100' },
+    { timerPosition: 'left' },
+    { fontId: 'Arial' },
+    { showPhaseLabels: 'false' },
+    { workLabel: "WORK':drawbox=x=0" },
+    { breakLabel: '%{metadata\\:title}' },
+    { workLabel: 'THIS LABEL IS TOO LONG' },
+    { breakLabel: '   ' },
+  ]) {
+    assert.throws(
+      () => validateRenderRequest(visualOptions, config),
+      (error) => error instanceof HttpError && error.statusCode === 400,
+      JSON.stringify(visualOptions),
     );
   }
   assert.throws(
@@ -249,16 +307,35 @@ test('HTTP server restricts Host and Origin while allowing local and CLI clients
     { workSeconds: 4, breakSeconds: 2, audioTrackId: 'soft-ambience', audioVolume: 0.4 },
   );
   assert.equal(selectedAudio.status, 202);
+  const selectedVisuals = await renderRequest(
+    { Origin: baseUrl },
+    {
+      workSeconds: 4,
+      breakSeconds: 2,
+      visualStyleId: 'editorial',
+      timerSize: 135,
+      timerPosition: 'bottom',
+      fontId: 'serif',
+      showPhaseLabels: false,
+      workLabel: 'ENFOQUE',
+      breakLabel: 'PAUSA',
+    },
+  );
+  assert.equal(selectedVisuals.status, 202);
   const cliRequest = await renderRequest();
   assert.equal(cliRequest.status, 202);
-  assert.equal(startedRenders.length, 4);
+  assert.equal(startedRenders.length, 5);
   assert.equal(startedRenders[0].backgroundId, DEFAULT_BACKGROUND_ID);
   assert.equal(startedRenders[0].audioTrackId, DEFAULT_AUDIO_TRACK_ID);
   assert.equal(startedRenders[1].backgroundId, 'forest');
   assert.equal(startedRenders[2].audioTrackId, 'soft-ambience');
   assert.equal(startedRenders[2].audioVolume, 0.4);
-  assert.equal(startedRenders[3].backgroundId, DEFAULT_BACKGROUND_ID);
-  assert.equal(startedRenders[3].audioTrackId, DEFAULT_AUDIO_TRACK_ID);
+  assert.equal(startedRenders[3].visualStyleId, 'editorial');
+  assert.equal(startedRenders[3].timerSize, 135);
+  assert.equal(startedRenders[3].showPhaseLabels, false);
+  assert.equal(startedRenders[4].backgroundId, DEFAULT_BACKGROUND_ID);
+  assert.equal(startedRenders[4].audioTrackId, DEFAULT_AUDIO_TRACK_ID);
+  assert.equal(startedRenders[4].visualStyleId, DEFAULT_VISUAL_STYLE_ID);
 });
 
 test('serves public assets with MIME types and rejects private or traversed paths', async (t) => {
@@ -409,6 +486,82 @@ test('renders every pre-defined image background at the configured aspect ratio'
   }
 });
 
+test('renders all visual styles with the selected size, position, font, and labels', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-visual-styles-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = createTestConfig(root);
+  await prepareConfig(config);
+  const jobs = new RenderJobs(config, silentLogger);
+  const styles = listVisualStyles();
+  const positions = ['center', 'top', 'bottom'];
+  const fonts = ['sans', 'serif', 'mono'];
+  const sizes = [100, 120, 150];
+  const frames = [];
+
+  assert.equal(styles.length, 3);
+  for (const [index, style] of styles.entries()) {
+    const render = {
+      ...config.render,
+      visualStyleId: style.id,
+      timerSize: sizes[index],
+      timerPosition: positions[index],
+      fontId: fonts[index],
+      workLabel: 'ENFOQUE',
+      breakLabel: 'PAUSA',
+    };
+    const started = jobs.start(render);
+    const completed = await waitForJob(jobs, started.id);
+    assert.equal(completed.status, 'completed', `${style.id} render failed`);
+
+    const probe = spawnSync('ffprobe', [
+      '-v', 'error',
+      '-show_entries', 'format=duration:stream=codec_name,width,height',
+      '-of', 'json',
+      jobs.getOutputPath(started.id),
+    ], { encoding: 'utf8' });
+    assert.equal(probe.status, 0, probe.stderr);
+    const metadata = JSON.parse(probe.stdout);
+    assert.equal(metadata.streams[0].codec_name, 'h264');
+    assert.equal(metadata.streams[0].width, config.render.width);
+    assert.equal(metadata.streams[0].height, config.render.height);
+    assert.ok(Math.abs(Number(metadata.format.duration) - 6) < 0.01);
+    frames.push(extractFrame(jobs.getOutputPath(started.id), 0));
+
+    const graph = buildFilterGraph(render);
+    assert.ok(graph.includes(`font='${['DejaVu Sans', 'DejaVu Serif', 'DejaVu Sans Mono'][index]}'`));
+    assert.ok(graph.includes(`y=${['h*0.48', 'h*0.20', 'h*0.68'][index]}`));
+    const timerSizeRatio = style.id === 'editorial' ? 0.13 : 0.12;
+    const expectedTimerSize = Math.round(config.render.height * timerSizeRatio * sizes[index] / 100);
+    assert.ok(graph.includes(`fontsize=${expectedTimerSize}:x=(w-text_w)/2:y=`));
+    assert.ok(graph.includes(`text='${render.workLabel}'`));
+    assert.ok(graph.includes(`text='${render.breakLabel}'`));
+    if (style.id === 'soft-card') {
+      assert.match(graph, /overlay=.*:shortest=1:format=auto/);
+      assert.match(graph, /geq=r=0:g=0:b=0:a=/);
+      assert.doesNotMatch(graph, /boxcolor=black@0\.58/);
+    }
+  }
+  assert.notDeepEqual(frames[0], frames[1]);
+  assert.notDeepEqual(frames[1], frames[2]);
+
+  const hiddenLabelsRender = {
+    ...config.render,
+    showPhaseLabels: false,
+  };
+  const hiddenLabelsJob = jobs.start(hiddenLabelsRender);
+  const hiddenLabelsCompleted = await waitForJob(jobs, hiddenLabelsJob.id);
+  assert.equal(hiddenLabelsCompleted.status, 'completed');
+  assert.notDeepEqual(
+    extractFrame(jobs.getOutputPath(hiddenLabelsJob.id), 0),
+    frames[0],
+  );
+  const hiddenLabelsGraph = buildFilterGraph({
+    ...hiddenLabelsRender,
+  });
+  assert.doesNotMatch(hiddenLabelsGraph, /text='WORK'|text='BREAK'/);
+  assert.match(hiddenLabelsGraph, /text='%\{eif/);
+});
+
 test('renders optional ambient audio in sync with video and encodes AAC', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-audio-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -417,8 +570,15 @@ test('renders optional ambient audio in sync with video and encodes AAC', async 
   const jobs = new RenderJobs(config, silentLogger);
   const render = {
     ...config.render,
+    backgroundId: 'forest',
     audioTrackId: 'soft-ambience',
     audioVolume: 0.4,
+    visualStyleId: 'soft-card',
+    timerSize: 120,
+    timerPosition: 'top',
+    fontId: 'serif',
+    workLabel: 'ENFOQUE',
+    breakLabel: 'PAUSA',
   };
   const started = jobs.start(render);
   const completed = await waitForJob(jobs, started.id);
@@ -476,6 +636,29 @@ test('API validates JSON, returns progress, and serves only completed output', a
     [DEFAULT_AUDIO_TRACK_ID, 'soft-ambience'],
   );
   assert.ok(publicConfig.audioTracks.every((track) => !Object.hasOwn(track, 'fileName')));
+  assert.equal(publicConfig.defaultVisualStyleId, DEFAULT_VISUAL_STYLE_ID);
+  assert.deepEqual(
+    publicConfig.visualStyles.map(({ id }) => id),
+    ['classic', 'soft-card', 'editorial'],
+  );
+  assert.equal(publicConfig.defaultFontId, DEFAULT_FONT_ID);
+  assert.deepEqual(publicConfig.fonts, listFonts());
+  assert.deepEqual(
+    publicConfig.fonts.map(({ id }) => id),
+    ['sans', 'serif', 'mono'],
+  );
+  assert.deepEqual(publicConfig.timerPositions, listTimerPositions());
+  assert.deepEqual(
+    publicConfig.timerPositions.map(({ id }) => id),
+    ['center', 'top', 'bottom'],
+  );
+  assert.equal(publicConfig.defaultTimerSize, DEFAULT_TIMER_SIZE);
+  assert.equal(publicConfig.minTimerSize, MIN_TIMER_SIZE);
+  assert.equal(publicConfig.maxTimerSize, MAX_TIMER_SIZE);
+  assert.equal(publicConfig.defaultTimerPosition, DEFAULT_TIMER_POSITION);
+  assert.equal(publicConfig.defaultShowPhaseLabels, DEFAULT_SHOW_PHASE_LABELS);
+  assert.equal(publicConfig.defaultWorkLabel, DEFAULT_WORK_LABEL);
+  assert.equal(publicConfig.defaultBreakLabel, DEFAULT_BREAK_LABEL);
 
   const invalidResponse = await fetch(`${baseUrl}/api/renders`, {
     method: 'POST',
@@ -501,6 +684,19 @@ test('API validates JSON, returns progress, and serves only completed output', a
       body: JSON.stringify(audioOptions),
     });
     assert.equal(invalidAudioResponse.status, 400);
+  }
+
+  for (const visualOptions of [
+    { visualStyleId: 'unknown' },
+    { timerPosition: 'left' },
+    { workLabel: 'x:drawbox=1' },
+  ]) {
+    const invalidVisualResponse = await fetch(`${baseUrl}/api/renders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(visualOptions),
+    });
+    assert.equal(invalidVisualResponse.status, 400);
   }
 
   const startResponse = await fetch(`${baseUrl}/api/renders`, {

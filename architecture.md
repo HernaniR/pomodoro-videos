@@ -7,8 +7,9 @@ fondos visuales predefinidos. El fondo sólido configurable original se mantiene
 como predeterminado. Se puede incluir una pista ambiental local opcional como
 AAC; sin selección, el vídeo sigue siendo silencioso. El temporizador forma
 parte del vídeo y se calcula a partir del tiempo de cada segmento de FFmpeg, no
-del reloj del navegador. No se admiten pistas comerciales, múltiples pistas ni
-fondos personalizados.
+del reloj del navegador. Se ofrecen tres estilos visuales predefinidos y
+opciones limitadas para el contador y las etiquetas. No se admiten pistas
+comerciales, múltiples pistas ni fondos personalizados.
 
 ## Auditoría del entorno
 
@@ -66,7 +67,8 @@ usuario; el repositorio se creó en la ruta elegida
   de opciones validadas, ejecuta FFmpeg y traduce sus eventos y errores.
   `src/render/backgrounds.js` mantiene el catálogo permitido y resuelve las
   imágenes desde una ubicación fija. `src/render/audio.js` mantiene el catálogo
-  cerrado de audio y resuelve la pista ambiental local.
+  cerrado de audio y resuelve la pista ambiental local. `src/render/visuals.js`
+  mantiene catálogos cerrados de estilos, tipografías y posiciones.
 - **Pista de audio:** `assets/audio/soft-ambience.wav` es una fuente procedural
   original de 60 segundos que FFmpeg repite cuando el render requiere más
   duración.
@@ -94,7 +96,8 @@ pomodoro-videos/
 │   │   ├── audio.js
 │   │   ├── backgrounds.js
 │   │   ├── ffmpeg.js
-│   │   └── jobs.js
+│   │   ├── jobs.js
+│   │   └── visuals.js
 │   ├── config.js
 │   ├── logger.js
 │   ├── server.js
@@ -110,14 +113,15 @@ configurar CORS. El servidor solo acepta `Host: 127.0.0.1:<puerto de escucha>`;
 para `POST /api/renders`, rechaza un `Origin` no local si se envía. El `Origin`
 se puede omitir para mantener la compatibilidad con clientes CLI.
 
-1. `GET /api/config` devuelve opciones públicas y los catálogos de fondos y
-   audio, sin rutas internas.
+1. `GET /api/config` devuelve opciones públicas y los catálogos de fondos,
+   audio, estilos, fuentes y posiciones, sin rutas internas.
 2. `POST /api/renders` valida el JSON, inicia el trabajo y responde `202
    Accepted` con un identificador opaco. Si ya hay un render activo, responde
    `409 Conflict`; el MVP no mantiene una cola. `backgroundId`, `audioTrackId`
-   y `audioVolume` son opcionales: se mantienen el fondo `solid` y el vídeo sin
-   audio al omitirlos, preservando la compatibilidad con clientes CLI previos.
-   El volumen es una fracción entre 0 y 1.
+   y las opciones visuales son opcionales: se mantienen el fondo `solid`, el
+   vídeo sin audio y el estilo `classic` al omitirlos, preservando la
+   compatibilidad con clientes CLI previos. El volumen es una fracción entre 0
+   y 1.
 3. `GET /api/renders/:id` devuelve estado (`running`, `completed` o `failed`) y
    progreso.
 4. `GET /api/renders/:id/file` entrega el MP4 únicamente para un trabajo
@@ -146,6 +150,16 @@ segundos (o la duración completa para clips más cortos). El resultado se mapea
 como AAC estéreo a 44,1 kHz; si no se elige pista, se conserva `-an` y no se
 añade ninguna entrada de audio.
 
+El estilo `classic` conserva la composición centrada original. `soft-card`
+añade placas oscuras translúcidas detrás de los textos y `editorial` usa una
+etiqueta cálida discreta y contorno oscuro. Las opciones de `drawtext` se
+construyen desde los catálogos del servidor: el tamaño escala entre 70 y 150%
+del tamaño base, la posición solo puede ser centro/superior/inferior y las
+fuentes permitidas son DejaVu Sans, DejaVu Serif y DejaVu Sans Mono. Se pueden
+ocultar las etiquetas WORK/BREAK o cambiarlas por textos limitados a 16 letras,
+números, espacios, guiones o guiones bajos. Con las opciones omitidas se
+conserva exactamente el estilo y tamaño anteriores.
+
 La ejecución usará `spawn` con una lista de argumentos, `shell: false` y stdin
 desconectado (`-nostdin`). Las opciones FFmpeg se construirán en el servidor a
 partir de valores validados; no se aceptarán comandos, filtros, argumentos,
@@ -164,11 +178,12 @@ diagnosticar fallos sin acumular salida ilimitada en memoria.
 
 ## Validación de esta fase
 
-`node --test` ejecuta diez pruebas automáticas sin instalar dependencias. Se
+`node --test` ejecuta once pruebas automáticas sin instalar dependencias. Se
 verifican validación de JSON, expresiones del contador, porcentaje y fase,
-render MP4 corto para cada fondo visual, salida silenciosa por defecto, pista
-ambiental AAC, volumen y duración de audio/vídeo, metadatos exactos, flujo de la
-API, descarga y errores de inicio/código de salida.
+render MP4 corto para cada fondo y estilo visual, posiciones, fuentes, tamaño y
+etiquetas visibles/ocultas, salida silenciosa por defecto, pista ambiental AAC,
+volumen y duración de audio/vídeo, metadatos exactos, flujo de la API, descarga
+y errores de inicio/código de salida.
 
 El vídeo completo se validó con `ffprobe`: duración 1800 segundos, 1920x1080,
 30 FPS, H.264, formato de píxel `yuv420p` y 54.000 fotogramas. Se compararon
@@ -190,9 +205,14 @@ El cuerpo de `POST /api/renders` admite solo `workSeconds`, `breakSeconds`,
 `workColor`, `breakColor` y el ID opcional `backgroundId` (`solid`, `forest`,
 `sunset` o `night`), `audioTrackId` (`none` o `soft-ambience`) y
 `audioVolume` (número finito de 0 a 1). La pista predeterminada es `none`; el
-volumen predeterminado es `0.6`. Los tiempos son enteros de 1 a 1500/300
-segundos; los colores son valores `#RRGGBB`. Resolución, FPS, encoders, filtros
-y rutas permanecen fijados en el servidor.
+volumen predeterminado es `0.6`. Los campos visuales opcionales son
+`visualStyleId` (`classic`, `soft-card`, `editorial`), `timerSize` (entero de
+70 a 150), `timerPosition` (`center`, `top`, `bottom`), `fontId` (`sans`,
+`serif`, `mono`), `showPhaseLabels` (booleano), `workLabel` y `breakLabel`
+(entre 1 y 16 letras, números, espacios, guiones o guiones bajos). Sus valores
+predeterminados mantienen el aspecto original. Los tiempos son enteros de 1 a
+1500/300 segundos; los colores son valores `#RRGGBB`. Resolución, FPS, encoders,
+filtros y rutas permanecen fijados en el servidor.
 
 El servidor leerá el archivo desde una ruta basada en la ubicación de la
 aplicación, no en el directorio actual del proceso. Validará tipos, límites y
@@ -213,7 +233,8 @@ serán valores modificables por una solicitud HTTP.
   `logs/` ni el directorio completo de salida. La descarga pasa por el
   identificador de un trabajo completado, nunca por una ruta del cliente.
 - Validar tipo, tamaño y campos del JSON recibido. Rechazar propiedades no
-  admitidas y entradas fuera de rango.
+  admitidas y entradas fuera de rango. Estilos, fuentes y posiciones usan
+  catálogos cerrados; el texto de etiquetas no admite sintaxis de filtros.
 - No aceptar rutas de imágenes o audio desde el navegador. Los fondos se eligen
   por ID de catálogo, y sus rutas se resuelven internamente bajo
   `public/backgrounds/`; la pista de audio se resuelve desde `assets/audio/`,
@@ -232,6 +253,8 @@ serán valores modificables por una solicitud HTTP.
 
 - FFmpeg y los filtros se verificaron en Ubuntu 24.04 con FFmpeg 6.1.1; otras
   plataformas o builds pueden diferir.
+- DejaVu Sans, DejaVu Serif y DejaVu Sans Mono deben estar instaladas para usar
+  todas las opciones tipográficas.
 - El renderizado de 30 minutos puede consumir CPU, espacio en disco y tiempo;
   no se ha medido su coste.
 - Los trabajos se mantienen en memoria y se pierden al reiniciar el servidor.

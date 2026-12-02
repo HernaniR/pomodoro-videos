@@ -122,6 +122,79 @@
               </div>
 
               <div class="section-divider">
+                <span>ESTILO VISUAL</span>
+                <span class="divider-line"></span>
+              </div>
+
+              <div class="visual-style-section">
+                <div class="visual-style-copy">
+                  <span class="field-label" id="visual-style-label">Composición</span>
+                  <span class="field-hint">Elige una apariencia para el contador y las fases.</span>
+                </div>
+                <div
+                  id="visual-style-options"
+                  class="visual-style-options"
+                  role="radiogroup"
+                  aria-labelledby="visual-style-label"
+                ></div>
+
+                <div class="visual-controls">
+                  <label class="visual-field">
+                    <span class="field-label">Tipografía</span>
+                    <select id="font-id" name="fontId"></select>
+                  </label>
+                  <label class="visual-field">
+                    <span class="field-label">Posición del contador</span>
+                    <select id="timer-position" name="timerPosition"></select>
+                  </label>
+                  <label class="visual-field visual-size-field">
+                    <span class="visual-size-heading">
+                      <span class="field-label">Tamaño del contador</span>
+                      <output id="timer-size-value" for="timer-size">100%</output>
+                    </span>
+                    <input
+                      id="timer-size"
+                      name="timerSize"
+                      type="range"
+                      min="70"
+                      max="150"
+                      step="5"
+                      value="100"
+                    >
+                  </label>
+                  <label class="phase-label-toggle">
+                    <input id="show-phase-labels" name="showPhaseLabels" type="checkbox" checked>
+                    <span>Mostrar etiquetas WORK y BREAK</span>
+                  </label>
+                  <div id="phase-label-fields" class="phase-label-fields">
+                    <label class="visual-field">
+                      <span class="field-label">Etiqueta de trabajo</span>
+                      <input
+                        id="work-label"
+                        name="workLabel"
+                        type="text"
+                        maxlength="16"
+                        required
+                      >
+                    </label>
+                    <label class="visual-field">
+                      <span class="field-label">Etiqueta de descanso</span>
+                      <input
+                        id="break-label"
+                        name="breakLabel"
+                        type="text"
+                        maxlength="16"
+                        required
+                      >
+                    </label>
+                    <p class="visual-note">
+                      Hasta 16 letras, números, espacios, guiones o guiones bajos.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="section-divider">
                 <span>AUDIO AMBIENTAL</span>
                 <span class="divider-line"></span>
               </div>

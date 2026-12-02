@@ -13,6 +13,15 @@ const workColorInput = document.querySelector('#work-color');
 const breakColorInput = document.querySelector('#break-color');
 const backgroundOptions = document.querySelector('#background-options');
 const colorOptions = document.querySelector('#color-options');
+const visualStyleOptions = document.querySelector('#visual-style-options');
+const fontSelect = document.querySelector('#font-id');
+const timerPositionSelect = document.querySelector('#timer-position');
+const timerSizeInput = document.querySelector('#timer-size');
+const timerSizeValue = document.querySelector('#timer-size-value');
+const showPhaseLabelsInput = document.querySelector('#show-phase-labels');
+const phaseLabelFields = document.querySelector('#phase-label-fields');
+const workLabelInput = document.querySelector('#work-label');
+const breakLabelInput = document.querySelector('#break-label');
 const audioTrackSelect = document.querySelector('#audio-track');
 const audioVolumeInput = document.querySelector('#audio-volume');
 const audioVolumeValue = document.querySelector('#audio-volume-value');
@@ -113,6 +122,86 @@ function renderBackgroundOptions(backgrounds, defaultBackgroundId) {
   }
 }
 
+function renderVisualStyles(styles, defaultVisualStyleId) {
+  if (!Array.isArray(styles) || styles.length === 0) {
+    throw new Error('El servidor no proporcionó estilos visuales disponibles.');
+  }
+
+  visualStyleOptions.replaceChildren();
+  for (const style of styles) {
+    if (typeof style?.id !== 'string'
+      || !/^[a-z0-9-]+$/.test(style.id)
+      || typeof style.label !== 'string'
+      || typeof style.description !== 'string') {
+      throw new Error('El catálogo de estilos visuales recibido no tiene el formato esperado.');
+    }
+
+    const label = document.createElement('label');
+    label.className = 'visual-style-card';
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'visualStyleId';
+    input.value = style.id;
+    input.checked = style.id === defaultVisualStyleId;
+
+    const content = document.createElement('span');
+    content.className = 'visual-style-card-content';
+    const preview = document.createElement('span');
+    preview.className = `style-preview style-preview-${style.id}`;
+    const previewLabel = document.createElement('span');
+    previewLabel.className = 'style-preview-label';
+    previewLabel.textContent = 'WORK';
+    const previewTimer = document.createElement('strong');
+    previewTimer.className = 'style-preview-timer';
+    previewTimer.textContent = '25:00';
+    preview.append(previewLabel, previewTimer);
+
+    const copy = document.createElement('span');
+    copy.className = 'visual-style-card-copy';
+    const name = document.createElement('span');
+    name.className = 'visual-style-name';
+    name.textContent = style.label;
+    const description = document.createElement('span');
+    description.className = 'visual-style-description';
+    description.textContent = style.description;
+    copy.append(name, description);
+    content.append(preview, copy);
+    label.append(input, content);
+    visualStyleOptions.append(label);
+  }
+
+  const hasDefaultStyle = Array.from(
+    visualStyleOptions.querySelectorAll('input[name="visualStyleId"]'),
+  ).some((input) => input.value === defaultVisualStyleId);
+  if (!hasDefaultStyle) {
+    throw new Error('El estilo visual predeterminado no está disponible.');
+  }
+}
+
+function renderSelectOptions(select, options, defaultId, errorMessage) {
+  if (!Array.isArray(options) || options.length === 0) {
+    throw new Error(errorMessage);
+  }
+
+  select.replaceChildren();
+  for (const optionData of options) {
+    if (typeof optionData?.id !== 'string'
+      || !/^[a-z0-9-]+$/.test(optionData.id)
+      || typeof optionData.label !== 'string') {
+      throw new Error(errorMessage);
+    }
+    const option = document.createElement('option');
+    option.value = optionData.id;
+    option.textContent = optionData.label;
+    select.append(option);
+  }
+
+  select.value = defaultId;
+  if (select.value !== defaultId) {
+    throw new Error(errorMessage);
+  }
+}
+
 function updateAppearanceOptions() {
   const selectedBackground = backgroundOptions.querySelector('input[name="backgroundId"]:checked');
   colorOptions.hidden = selectedBackground?.value !== 'solid';
@@ -121,6 +210,14 @@ function updateAppearanceOptions() {
   if (solidPreview) {
     solidPreview.style.background = `linear-gradient(90deg, ${workColorInput.value} 0 50%, ${breakColorInput.value} 50% 100%)`;
   }
+}
+
+function updateVisualControls() {
+  timerSizeValue.textContent = `${timerSizeInput.value}%`;
+  const showLabels = showPhaseLabelsInput.checked;
+  phaseLabelFields.hidden = !showLabels;
+  workLabelInput.disabled = !showLabels;
+  breakLabelInput.disabled = !showLabels;
 }
 
 function renderAudioTracks(audioTracks, defaultAudioTrackId) {
@@ -203,18 +300,55 @@ async function loadConfig() {
       || !Number.isFinite(config.defaultAudioVolume)
       || config.defaultAudioVolume < 0
       || config.defaultAudioVolume > 1
-      || !Array.isArray(config.audioTracks)) {
+      || !Array.isArray(config.audioTracks)
+      || typeof config.defaultVisualStyleId !== 'string'
+      || !Array.isArray(config.visualStyles)
+      || typeof config.defaultFontId !== 'string'
+      || !Array.isArray(config.fonts)
+      || !Array.isArray(config.timerPositions)
+      || !Number.isInteger(config.minTimerSize)
+      || !Number.isInteger(config.maxTimerSize)
+      || !Number.isInteger(config.defaultTimerSize)
+      || config.minTimerSize < 70
+      || config.maxTimerSize > 150
+      || config.minTimerSize > config.maxTimerSize
+      || config.defaultTimerSize < config.minTimerSize
+      || config.defaultTimerSize > config.maxTimerSize
+      || typeof config.defaultTimerPosition !== 'string'
+      || typeof config.defaultShowPhaseLabels !== 'boolean'
+      || typeof config.defaultWorkLabel !== 'string'
+      || typeof config.defaultBreakLabel !== 'string') {
       throw new Error('La configuración recibida no tiene el formato esperado.');
     }
 
     renderBackgroundOptions(config.backgrounds, config.defaultBackgroundId);
+    renderVisualStyles(config.visualStyles, config.defaultVisualStyleId);
+    renderSelectOptions(
+      fontSelect,
+      config.fonts,
+      config.defaultFontId,
+      'El catálogo de tipografías recibido no tiene el formato esperado.',
+    );
+    renderSelectOptions(
+      timerPositionSelect,
+      config.timerPositions,
+      config.defaultTimerPosition,
+      'El catálogo de posiciones recibido no tiene el formato esperado.',
+    );
     renderAudioTracks(config.audioTracks, config.defaultAudioTrackId);
     workMinutesInput.value = String(config.workSeconds / 60);
     breakMinutesInput.value = String(config.breakSeconds / 60);
     workColorInput.value = config.workColor;
     breakColorInput.value = config.breakColor;
+    timerSizeInput.min = String(config.minTimerSize);
+    timerSizeInput.max = String(config.maxTimerSize);
+    timerSizeInput.value = String(config.defaultTimerSize);
+    showPhaseLabelsInput.checked = config.defaultShowPhaseLabels;
+    workLabelInput.value = config.defaultWorkLabel;
+    breakLabelInput.value = config.defaultBreakLabel;
     audioVolumeInput.value = String(Math.round(config.defaultAudioVolume * 100));
     updateAppearanceOptions();
+    updateVisualControls();
     updateAudioControls();
     resolutionValue.textContent = `${config.width} × ${config.height}`;
     fpsValue.textContent = `${config.fps} FPS`;
@@ -233,6 +367,8 @@ async function loadConfig() {
 backgroundOptions.addEventListener('change', updateAppearanceOptions);
 workColorInput.addEventListener('input', updateAppearanceOptions);
 breakColorInput.addEventListener('input', updateAppearanceOptions);
+timerSizeInput.addEventListener('input', updateVisualControls);
+showPhaseLabelsInput.addEventListener('change', updateVisualControls);
 audioTrackSelect.addEventListener('change', updateAudioControls);
 audioVolumeInput.addEventListener('input', updateAudioControls);
 
@@ -302,6 +438,11 @@ form.addEventListener('submit', async (event) => {
     workSeconds: Number(workMinutesInput.value) * 60,
     breakSeconds: Number(breakMinutesInput.value) * 60,
     backgroundId: backgroundOptions.querySelector('input[name="backgroundId"]:checked')?.value,
+    visualStyleId: visualStyleOptions.querySelector('input[name="visualStyleId"]:checked')?.value,
+    timerSize: Number(timerSizeInput.value),
+    timerPosition: timerPositionSelect.value,
+    fontId: fontSelect.value,
+    showPhaseLabels: showPhaseLabelsInput.checked,
     audioTrackId: audioTrackSelect.value,
   };
   if (payload.backgroundId === 'solid') {
@@ -310,6 +451,10 @@ form.addEventListener('submit', async (event) => {
   }
   if (payload.audioTrackId !== 'none') {
     payload.audioVolume = Number(audioVolumeInput.value) / 100;
+  }
+  if (payload.showPhaseLabels) {
+    payload.workLabel = workLabelInput.value;
+    payload.breakLabel = breakLabelInput.value;
   }
   if (!Number.isSafeInteger(payload.workSeconds) || !Number.isSafeInteger(payload.breakSeconds)) {
     showError('Los tiempos deben ser números enteros de minutos.');

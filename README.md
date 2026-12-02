@@ -4,6 +4,8 @@ Generador local de vídeos Pomodoro para YouTube. El motor produce un MP4 H.264
 con bloques de trabajo y descanso, contador regresivo y fondos visuales
 predefinidos, además del fondo sólido configurable original. Se puede añadir
 una pista ambiental AAC opcional; por defecto, el vídeo sigue siendo silencioso.
+El estilo visual puede elegirse entre Clásico, Tarjeta suave y Editorial, y el
+contador, la tipografía y las etiquetas de fase se pueden personalizar.
 
 ## Requisitos
 
@@ -12,7 +14,8 @@ una pista ambiental AAC opcional; por defecto, el vídeo sigue siendo silencioso
   `drawtext`, `concat`, `atrim`, `volume` y `afade`, y los encoders `libx264`
   y AAC.
 - `ffprobe` para inspeccionar metadatos de los vídeos.
-- Fuente DejaVu Sans disponible para el filtro `drawtext`.
+- Fuentes DejaVu Sans, DejaVu Serif y DejaVu Sans Mono disponibles para
+  `drawtext`.
 
 No se necesitan paquetes npm ni dependencias externas de Node.js. El servidor
 utiliza módulos nativos y escucha solo en `127.0.0.1`.
@@ -73,6 +76,13 @@ omite `backgroundId`, se mantiene el fondo sólido original; si se omite
   "workColor": "#263238",
   "breakColor": "#37474F",
   "backgroundId": "forest",
+  "visualStyleId": "soft-card",
+  "timerSize": 115,
+  "timerPosition": "bottom",
+  "fontId": "serif",
+  "showPhaseLabels": true,
+  "workLabel": "ENFOQUE",
+  "breakLabel": "PAUSA",
   "audioTrackId": "soft-ambience",
   "audioVolume": 0.6
 }
@@ -88,17 +98,21 @@ Las duraciones solo aceptan enteros positivos hasta los valores del MVP
 (1500 y 300 segundos). Resolución, FPS, encoder, filtros, rutas y argumentos
 FFmpeg no se reciben del cliente. Los IDs disponibles son `solid`, `forest`,
 `sunset` y `night`; la pista de audio disponible es `soft-ambience` (o `none`).
-El volumen de audio es un número entre `0` y `1`. No se aceptan rutas de imagen
-ni de audio.
+Los estilos son `classic`, `soft-card` y `editorial`; las fuentes son `sans`,
+`serif` y `mono`; las posiciones son `center`, `top` y `bottom`. `timerSize`
+es un porcentaje entre 70 y 150. Las etiquetas admiten de 1 a 16 letras,
+números, espacios, guiones o guiones bajos. El volumen de audio es un número
+entre `0` y `1`. No se aceptan rutas de imagen o audio ni filtros FFmpeg.
 
 ## API local
 
-- `GET /api/config`: opciones públicas predeterminadas y catálogos de fondos y
-  audio.
+- `GET /api/config`: opciones públicas predeterminadas y catálogos de fondos,
+  audio, estilos, fuentes y posiciones.
 - `POST /api/renders`: inicia un trabajo y devuelve `202` con su identificador.
   Acepta un JSON opcional con las duraciones, colores y un `backgroundId`
-  permitido, además de `audioTrackId` y `audioVolume`. Omitir los campos de
-  audio mantiene los vídeos silenciosos de clientes CLI anteriores.
+  permitido, además de opciones visuales, `audioTrackId` y `audioVolume`.
+  Omitir las nuevas opciones mantiene los valores predeterminados y la
+  compatibilidad con clientes CLI anteriores.
 - `GET /api/renders/<id>`: consulta estado, progreso y enlace de descarga.
 - `GET /api/renders/<id>/file`: descarga el MP4 si el trabajo terminó.
 
@@ -130,8 +144,8 @@ node --test
 ```
 
 Las pruebas generan clips breves para comprobar duración, resolución, FPS,
-contador, transición de fase, salida silenciosa y audio AAC, API y errores de
-FFmpeg.
+contador, transición de fase, estilos visuales, posiciones, fuentes, etiquetas,
+salida silenciosa y audio AAC, API y errores de FFmpeg.
 
 ## Archivos de ejecución
 
