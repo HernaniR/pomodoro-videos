@@ -47,8 +47,8 @@ usuario; el repositorio se creó en la ruta elegida
 ## Componentes
 
 - **Interfaz:** `public/` contiene la interfaz HTML, CSS y JavaScript sin
-  dependencias; inicia renders y consulta su progreso mediante la API local.
-  `scripts/render.js` sigue disponible como cliente CLI.
+  dependencias; muestra tiempos en minutos y los convierte a segundos para la
+  API local. `scripts/render.js` sigue disponible como cliente CLI en segundos.
 - **Servidor local:** `src/server.js`, usando `node:http`. Gestiona las rutas de
   la API y enlaza exclusivamente `127.0.0.1`; no requiere Express ni middleware
   externo.

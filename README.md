@@ -43,7 +43,8 @@ node src/server.js
 El servidor escucha en `http://127.0.0.1:4173`. No requiere instalación ni
 restauración de paquetes.
 Abre `http://127.0.0.1:4173/` en un navegador de este equipo para usar la
-interfaz web.
+interfaz web. Allí los tiempos se introducen en minutos y se convierten a
+segundos al llamar a la API; el cliente CLI sigue usando segundos.
 
 ## Generar el vídeo predeterminado
 

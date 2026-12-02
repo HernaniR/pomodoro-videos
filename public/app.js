@@ -7,8 +7,8 @@ const errorMessage = document.querySelector('#error-message');
 const progress = document.querySelector('#render-progress');
 const progressPercent = document.querySelector('#progress-percent');
 const downloadLink = document.querySelector('#download-link');
-const workSecondsInput = document.querySelector('#work-seconds');
-const breakSecondsInput = document.querySelector('#break-seconds');
+const workMinutesInput = document.querySelector('#work-minutes');
+const breakMinutesInput = document.querySelector('#break-minutes');
 const workColorInput = document.querySelector('#work-color');
 const breakColorInput = document.querySelector('#break-color');
 const resolutionValue = document.querySelector('#resolution-value');
@@ -92,8 +92,8 @@ async function loadConfig() {
       throw new Error('La configuración recibida no tiene el formato esperado.');
     }
 
-    workSecondsInput.value = String(config.workSeconds);
-    breakSecondsInput.value = String(config.breakSeconds);
+    workMinutesInput.value = String(config.workSeconds / 60);
+    breakMinutesInput.value = String(config.breakSeconds / 60);
     workColorInput.value = config.workColor;
     breakColorInput.value = config.breakColor;
     resolutionValue.textContent = `${config.width} × ${config.height}`;
@@ -173,13 +173,13 @@ form.addEventListener('submit', async (event) => {
   }
 
   const payload = {
-    workSeconds: Number(workSecondsInput.value),
-    breakSeconds: Number(breakSecondsInput.value),
+    workSeconds: Number(workMinutesInput.value) * 60,
+    breakSeconds: Number(breakMinutesInput.value) * 60,
     workColor: workColorInput.value,
     breakColor: breakColorInput.value,
   };
   if (!Number.isSafeInteger(payload.workSeconds) || !Number.isSafeInteger(payload.breakSeconds)) {
-    showError('Los tiempos deben ser números enteros.');
+    showError('Los tiempos deben ser números enteros de minutos.');
     return;
   }
 
