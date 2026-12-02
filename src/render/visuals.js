@@ -39,6 +39,17 @@ const VISUAL_STYLES = Object.freeze([
     timerSizeRatio: 0.13,
     contrast: 'outline',
   },
+  {
+    id: 'focus-ring',
+    label: 'Anillo de enfoque',
+    description: 'Fondo azul noche y círculo que se vacía con cada cuenta atrás.',
+    labelColor: '0xA9C3E2',
+    timerColor: '0xF4F6FA',
+    labelSizeRatio: 0.04,
+    timerSizeRatio: 0.135,
+    contrast: 'progress-ring',
+    layout: 'progress-ring',
+  },
 ]);
 
 const FONTS = Object.freeze([

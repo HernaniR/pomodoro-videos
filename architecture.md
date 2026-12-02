@@ -4,11 +4,13 @@
 
 Generar un MP4 local con bloques de trabajo y descanso, contador regresivo y
 fondos visuales predefinidos. El fondo sólido configurable original se mantiene
-como predeterminado. Se puede incluir una pista ambiental local opcional como
-AAC; sin selección, el vídeo sigue siendo silencioso. El temporizador forma
-parte del vídeo y se calcula a partir del tiempo de cada segmento de FFmpeg, no
-del reloj del navegador. Se ofrecen tres estilos visuales predefinidos y
-opciones limitadas para el contador y las etiquetas. No se admiten pistas
+como predeterminado. La composición `focus-ring` añade un temporizador circular
+con progreso decreciente sobre un fondo azul noche fijo. Se puede incluir una
+pista ambiental local opcional como AAC; sin selección, el vídeo sigue siendo
+silencioso. El temporizador forma parte del vídeo y se calcula a partir del
+tiempo de cada segmento de FFmpeg, no del reloj del navegador. Se ofrecen
+cuatro estilos visuales predefinidos y opciones limitadas para el contador y
+las etiquetas. No se admiten pistas
 comerciales, múltiples pistas ni fondos personalizados.
 Los avisos de fase sintéticos son opcionales y están desactivados por defecto.
 La estructura actual tiene un único cambio WORK → BREAK; no existe un cambio
@@ -25,7 +27,7 @@ Entorno comprobado el 30 de noviembre de 2026:
 | npm | v11.20.0, sin dependencias del proyecto |
 | FFmpeg | v6.1.1-3ubuntu5; ejecutable `/usr/bin/ffmpeg` |
 | Acceso desde Node.js | Correcto con `node:child_process.spawn` |
-| Filtros | `color`, `scale`, `crop`, `drawtext`, `concat`, `atrim`, `volume`, `afade`, `amix`, `aevalsrc` y `fps` disponibles |
+| Filtros | `color`, `scale`, `crop`, `drawtext`, `concat`, `fade`, `geq`, `overlay`, `atrim`, `volume`, `afade`, `amix`, `aevalsrc` y `fps` disponibles |
 | Codificación | `libx264` y `aac` disponibles |
 | Prueba de filtros | Correcta: fondos de color, texto y concatenación de dos segmentos |
 | Temporizador | Correcta: expresiones `eif` en `drawtext` con minutos y segundos |
@@ -169,13 +171,23 @@ múltiples.
 
 El estilo `classic` conserva la composición centrada original. `soft-card`
 añade placas oscuras translúcidas detrás de los textos y `editorial` usa una
-etiqueta cálida discreta y contorno oscuro. Las opciones de `drawtext` se
-construyen desde los catálogos del servidor: el tamaño escala entre 70 y 150%
-del tamaño base, la posición solo puede ser centro/superior/inferior y las
-fuentes permitidas son DejaVu Sans, DejaVu Serif y DejaVu Sans Mono. Se pueden
-ocultar las etiquetas WORK/BREAK o cambiarlas por textos limitados a 16 letras,
-números, espacios, guiones o guiones bajos. Con las opciones omitidas se
-conserva exactamente el estilo y tamaño anteriores.
+etiqueta cálida discreta y contorno oscuro. `focus-ring` compone un fondo azul
+noche y un aro con disco y pista estáticos; `geq` calcula el arco naranja desde
+el timestamp `T` del segmento. El porcentaje vuelve a 100% al comenzar el
+descanso, cuyo contador también reinicia. Una fuente RGBA de baja frecuencia se
+superpone al vídeo con `overlay` y se repite hasta terminar cada fase. No se usa
+el fondo seleccionado ni los colores configurables en este estilo; la posición
+del temporizador tampoco aplica. El tamaño, la fuente y las etiquetas
+personalizadas siguen siendo configurables. El estilo conserva la resolución,
+los FPS, la duración y la sincronización de los demás layouts.
+
+Las opciones de `drawtext` se construyen desde los catálogos del servidor: para
+los estilos compatibles, el tamaño escala entre 70 y 150% del tamaño base, la
+posición solo puede ser centro/superior/inferior y las fuentes permitidas son
+DejaVu Sans, DejaVu Serif y DejaVu Sans Mono. Se pueden ocultar las etiquetas
+WORK/BREAK o cambiarlas por textos limitados a 16 letras, números, espacios,
+guiones o guiones bajos. Con las opciones omitidas se conserva exactamente el
+estilo y tamaño anteriores.
 
 El catálogo cerrado `animationLevelId` ofrece `none`, `subtle` y `dynamic`;
 `none` es el predeterminado para conservar el render histórico. Los otros dos
@@ -210,8 +222,9 @@ diagnosticar fallos sin acumular salida ilimitada en memoria.
 `node --test` ejecuta pruebas automáticas sin instalar dependencias. Se
 verifican validación de JSON, expresiones del contador, porcentaje y fase,
 render MP4 corto para cada fondo, estilo visual y nivel de animación,
-movimiento, fundidos y sincronización de fase, posiciones, fuentes, tamaño y
-etiquetas visibles/ocultas, salida silenciosa por defecto, pista ambiental AAC,
+movimiento, fundidos y sincronización de fase, progreso y reinicio del aro por
+fase, posiciones, fuentes, tamaño y etiquetas visibles/ocultas, salida
+silenciosa por defecto, pista ambiental AAC,
 volumen y duración de audio/vídeo, metadatos exactos, flujo de la API, descarga
 y errores de inicio/código de salida.
 
@@ -238,10 +251,10 @@ El cuerpo de `POST /api/renders` admite solo `workSeconds`, `breakSeconds`,
 `phaseChimeVolume` (número finito de 0 a 1, predeterminado `0.35`).
 `phaseChimesEnabled` es `false` por defecto. `animationLevelId` acepta `none`,
 `subtle` o `dynamic`; su valor predeterminado es `none`. La pista de audio
-predeterminada es `none`; el
-volumen predeterminado es `0.6`. Los campos visuales opcionales son
-`visualStyleId` (`classic`, `soft-card`, `editorial`), `timerSize` (entero de
-70 a 150), `timerPosition` (`center`, `top`, `bottom`), `fontId` (`sans`,
+predeterminada es `none`; el volumen predeterminado es `0.6`. Los campos
+visuales opcionales son `visualStyleId` (`classic`, `soft-card`, `editorial`,
+`focus-ring`), `timerSize` (entero de 70 a 150),
+`timerPosition` (`center`, `top`, `bottom`), `fontId` (`sans`,
 `serif`, `mono`), `showPhaseLabels` (booleano), `workLabel` y `breakLabel`
 (entre 1 y 16 letras, números, espacios, guiones o guiones bajos). Sus valores
 predeterminados mantienen el aspecto original. Los tiempos son enteros de 1 a
@@ -285,8 +298,9 @@ serán valores modificables por una solicitud HTTP.
 
 ## Limitaciones conocidas
 
-- FFmpeg y los filtros `crop` con expresiones temporales y `fade` se verificaron
-  en Ubuntu 24.04 con FFmpeg 6.1.1; otras plataformas o builds pueden diferir.
+- FFmpeg y los filtros `crop` con expresiones temporales, `fade`, `geq` y
+  `overlay` se verificaron en Ubuntu 24.04 con FFmpeg 6.1.1; otras plataformas
+  o builds pueden diferir.
 - DejaVu Sans, DejaVu Serif y DejaVu Sans Mono deben estar instaladas para usar
   todas las opciones tipográficas.
 - El renderizado de 30 minutos puede consumir CPU, espacio en disco y tiempo;

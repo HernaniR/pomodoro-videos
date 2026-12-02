@@ -11,12 +11,14 @@ const workMinutesInput = document.querySelector('#work-minutes');
 const breakMinutesInput = document.querySelector('#break-minutes');
 const workColorInput = document.querySelector('#work-color');
 const breakColorInput = document.querySelector('#break-color');
+const backgroundSection = document.querySelector('#background-section');
 const backgroundOptions = document.querySelector('#background-options');
 const colorOptions = document.querySelector('#color-options');
 const animationLevelSelect = document.querySelector('#animation-level');
 const visualStyleOptions = document.querySelector('#visual-style-options');
 const fontSelect = document.querySelector('#font-id');
 const timerPositionSelect = document.querySelector('#timer-position');
+const timerPositionField = document.querySelector('#timer-position-field');
 const timerSizeInput = document.querySelector('#timer-size');
 const timerSizeValue = document.querySelector('#timer-size-value');
 const showPhaseLabelsInput = document.querySelector('#show-phase-labels');
@@ -152,13 +154,32 @@ function renderVisualStyles(styles, defaultVisualStyleId) {
     content.className = 'visual-style-card-content';
     const preview = document.createElement('span');
     preview.className = `style-preview style-preview-${style.id}`;
-    const previewLabel = document.createElement('span');
-    previewLabel.className = 'style-preview-label';
-    previewLabel.textContent = 'WORK';
-    const previewTimer = document.createElement('strong');
-    previewTimer.className = 'style-preview-timer';
-    previewTimer.textContent = '25:00';
-    preview.append(previewLabel, previewTimer);
+    if (style.id === 'focus-ring') {
+      const ring = document.createElement('span');
+      ring.className = 'style-preview-ring';
+      const timer = document.createElement('strong');
+      timer.textContent = '25:00';
+      const label = document.createElement('span');
+      label.textContent = 'FOCUS';
+      ring.append(timer, label);
+
+      const summary = document.createElement('span');
+      summary.className = 'style-preview-focus-copy';
+      const heading = document.createElement('strong');
+      heading.textContent = 'POMODORO';
+      const durations = document.createElement('span');
+      durations.textContent = '25 / 5';
+      summary.append(heading, durations);
+      preview.append(ring, summary);
+    } else {
+      const previewLabel = document.createElement('span');
+      previewLabel.className = 'style-preview-label';
+      previewLabel.textContent = 'WORK';
+      const previewTimer = document.createElement('strong');
+      previewTimer.className = 'style-preview-timer';
+      previewTimer.textContent = '25:00';
+      preview.append(previewLabel, previewTimer);
+    }
 
     const copy = document.createElement('span');
     copy.className = 'visual-style-card-copy';
@@ -208,7 +229,10 @@ function renderSelectOptions(select, options, defaultId, errorMessage) {
 
 function updateAppearanceOptions() {
   const selectedBackground = backgroundOptions.querySelector('input[name="backgroundId"]:checked');
-  colorOptions.hidden = selectedBackground?.value !== 'solid';
+  const progressRingSelected = visualStyleOptions
+    .querySelector('input[name="visualStyleId"]:checked')?.value === 'focus-ring';
+  backgroundSection.hidden = progressRingSelected;
+  colorOptions.hidden = progressRingSelected || selectedBackground?.value !== 'solid';
 
   const solidPreview = backgroundOptions.querySelector('[data-solid-preview]');
   if (solidPreview) {
@@ -219,6 +243,9 @@ function updateAppearanceOptions() {
 function updateVisualControls() {
   timerSizeValue.textContent = `${timerSizeInput.value}%`;
   const showLabels = showPhaseLabelsInput.checked;
+  const progressRingSelected = visualStyleOptions
+    .querySelector('input[name="visualStyleId"]:checked')?.value === 'focus-ring';
+  timerPositionField.hidden = progressRingSelected;
   phaseLabelFields.hidden = !showLabels;
   workLabelInput.disabled = !showLabels;
   breakLabelInput.disabled = !showLabels;
@@ -389,6 +416,10 @@ async function loadConfig() {
 }
 
 backgroundOptions.addEventListener('change', updateAppearanceOptions);
+visualStyleOptions.addEventListener('change', () => {
+  updateAppearanceOptions();
+  updateVisualControls();
+});
 workColorInput.addEventListener('input', updateAppearanceOptions);
 breakColorInput.addEventListener('input', updateAppearanceOptions);
 timerSizeInput.addEventListener('input', updateVisualControls);

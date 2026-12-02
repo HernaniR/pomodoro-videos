@@ -25,6 +25,12 @@ const {
 } = require('./visuals');
 
 const AUDIO_FADE_SECONDS = 5;
+const PROGRESS_RING_BACKGROUND_COLOR = '#101C2E';
+const PROGRESS_RING_COLORS = Object.freeze({
+  disc: [28, 48, 73],
+  track: [53, 73, 99],
+  progress: [244, 148, 67],
+});
 
 function formatColor(color) {
   return `0x${color.slice(1)}`;
@@ -252,6 +258,11 @@ function buildDrawtext(options) {
 
 function buildPhaseGraph(inputIndex, outputName, options) {
   const parts = getDrawtextParts(options, true);
+  const visualStyle = getVisualStyle(options.visualStyleId ?? DEFAULT_VISUAL_STYLE_ID);
+  if (visualStyle.layout === 'progress-ring') {
+    return buildProgressRingPhaseGraph(inputIndex, outputName, options, parts.transitionFilter);
+  }
+
   if (!parts.cardOverlay) {
     return [`[${inputIndex}:v]${[
       parts.scaleFilters,
@@ -276,6 +287,126 @@ function buildPhaseGraph(inputIndex, outputName, options) {
   ];
 }
 
+function formatSessionDuration(seconds) {
+  if (seconds % 60 === 0) {
+    return String(seconds / 60);
+  }
+  const minutes = Math.floor(seconds / 60);
+  const remainder = String(seconds % 60).padStart(2, '0');
+  return `${minutes}:${remainder}`;
+}
+
+function buildProgressRingPhaseGraph(inputIndex, outputName, options, transitionFilter) {
+  const {
+    phase,
+    durationSeconds,
+    width,
+    height,
+    fps,
+    timerSize = DEFAULT_TIMER_SIZE,
+    fontId = DEFAULT_FONT_ID,
+    showPhaseLabels = DEFAULT_SHOW_PHASE_LABELS,
+    workSeconds,
+    breakSeconds,
+    workLabel = DEFAULT_WORK_LABEL,
+    breakLabel = DEFAULT_BREAK_LABEL,
+  } = options;
+  const font = getFont(fontId);
+  const ringSize = Math.max(
+    2,
+    Math.floor(Math.min(height * 0.64, width * 0.4) / 2) * 2,
+  );
+  const ringSourceSize = Math.min(ringSize, 512);
+  const ringScale = ringSize / ringSourceSize;
+  const center = (ringSourceSize - 1) / 2;
+  const outerRadius = ringSourceSize / 2 - 1;
+  const strokeWidth = Math.max(2, Math.round(ringSourceSize * 0.03));
+  const innerRadius = outerRadius - strokeWidth;
+  const centerlineRadius = (outerRadius + innerRadius) / 2;
+  // Keep the arc movement under roughly two output pixels per generated frame.
+  const ringFps = Math.min(
+    fps,
+    Math.max(1, Math.ceil(
+      (2 * Math.PI * centerlineRadius * ringScale) / (2 * durationSeconds),
+    )),
+  );
+  const ringX = Math.round(width * 0.265 - ringSize / 2);
+  const ringY = Math.round((height - ringSize) / 2);
+  const radiusSquared = `(X-${center})*(X-${center})+(Y-${center})*(Y-${center})`;
+  const innerRadiusSquared = innerRadius * innerRadius;
+  const outerRadiusSquared = outerRadius * outerRadius;
+  const ringMask = `gte(${radiusSquared}\\,${innerRadiusSquared})*lte(${radiusSquared}\\,${outerRadiusSquared})`;
+  const discMask = `lt(${radiusSquared}\\,${innerRadiusSquared})`;
+  const progressAngle = `2*PI*(1-T/${durationSeconds})`;
+  const angle = `mod(atan2(X-${center}\\,${center}-Y)+2*PI\\,2*PI)`;
+  const progressMask = `lt(${angle}\\,${progressAngle})`;
+  const channelExpression = (discChannel, trackChannel, progressChannel) => (
+    `${discChannel}*${discMask}+(${trackChannel}+(${progressChannel}-${trackChannel})*${progressMask})*${ringMask}`
+  );
+  const ringRed = channelExpression(
+    PROGRESS_RING_COLORS.disc[0],
+    PROGRESS_RING_COLORS.track[0],
+    PROGRESS_RING_COLORS.progress[0],
+  );
+  const ringGreen = channelExpression(
+    PROGRESS_RING_COLORS.disc[1],
+    PROGRESS_RING_COLORS.track[1],
+    PROGRESS_RING_COLORS.progress[1],
+  );
+  const ringBlue = channelExpression(
+    PROGRESS_RING_COLORS.disc[2],
+    PROGRESS_RING_COLORS.track[2],
+    PROGRESS_RING_COLORS.progress[2],
+  );
+  const ringAlpha = `lte(${radiusSquared}\\,${outerRadiusSquared})*255`;
+  const ringName = `${outputName}ring`;
+  const baseName = `${outputName}base`;
+  const sceneName = `${outputName}scene`;
+  const timerText = buildTimerText(durationSeconds);
+  const phaseLabel = phase === 'work' ? workLabel : breakLabel;
+  const timerFontSize = Math.min(
+    Math.round(height * 0.135 * timerSize / 100),
+    Math.floor(ringSize * 0.29),
+  );
+  const workDurationText = formatSessionDuration(workSeconds).replaceAll(':', '\\:');
+  const breakDurationText = formatSessionDuration(breakSeconds).replaceAll(':', '\\:');
+  const durationText = `${workDurationText} / ${breakDurationText}`;
+  const durationTextX = Math.round(width * 0.515);
+  const durationTextFontSize = Math.max(1, Math.min(
+    Math.round(height * 0.145),
+    Math.floor(
+      (width - durationTextX - Math.round(width * 0.035))
+        / estimateTextWidth(durationText, fontId, 1),
+    ),
+  ));
+  const timerY = ringY + ringSize * 0.35;
+  const textFilters = [];
+
+  if (showPhaseLabels) {
+    textFilters.push(
+      `drawtext=font='${font.family}':text='${phaseLabel}':fontcolor=0xA9C3E2:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${ringX + ringSize / 2}-text_w/2:y=${ringY + ringSize * 0.62}`,
+    );
+  }
+  textFilters.push(
+    `drawtext=font='${font.family}':text='${timerText}':fontcolor=0xF4F6FA:fontsize=${timerFontSize}:x=${ringX + ringSize / 2}-text_w/2:y=${timerY}`,
+    `drawtext=font='${font.family}':text='P O M O D O R O':fontcolor=0xF49443:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${durationTextX}:y=${Math.round(height * 0.31)}`,
+    `drawtext=font='${font.family}':text='${durationText}':fontcolor=0xF4F6FA:fontsize=${durationTextFontSize}:x=${durationTextX}:y=${Math.round(height * 0.405)}`,
+    `drawtext=font='${font.family}':text='${workDurationText}${workSeconds % 60 === 0 ? ' min' : ''} focus':fontcolor=0xB8CBE2:fontsize=${Math.max(1, Math.round(height * 0.044))}:x=${Math.round(width * 0.515)}:y=${Math.round(height * 0.58)}`,
+    `drawtext=font='${font.family}':text='${breakDurationText}${breakSeconds % 60 === 0 ? ' min' : ''} break':fontcolor=0xB8CBE2:fontsize=${Math.max(1, Math.round(height * 0.044))}:x=${Math.round(width * 0.515)}:y=${Math.round(height * 0.64)}`,
+  );
+
+  return [
+    `[${inputIndex}:v]format=rgba[${baseName}]`,
+    `color=c=black@0:s=${ringSourceSize}x${ringSourceSize}:r=${ringFps}:d=${durationSeconds},format=rgba,geq=r='${ringRed}':g='${ringGreen}':b='${ringBlue}':a='${ringAlpha}',scale=${ringSize}:${ringSize}:flags=lanczos[${ringName}]`,
+    `[${baseName}][${ringName}]overlay=x=${ringX}:y=${ringY}:eof_action=repeat:shortest=1:format=auto[${sceneName}]`,
+    `[${sceneName}]${[
+      ...textFilters,
+      transitionFilter,
+      'format=yuv420p',
+    ].filter(Boolean).join(',')}[${outputName}]`,
+  ];
+}
+
 function buildFilterGraph(render) {
   const backgroundId = render.backgroundId ?? DEFAULT_BACKGROUND_ID;
   if (!isBackgroundId(backgroundId)) {
@@ -285,12 +416,16 @@ function buildFilterGraph(render) {
   if (!isAnimationLevelId(animationLevelId)) {
     throw new Error(`Unsupported animation level ID: ${animationLevelId}`);
   }
-  const imageBackground = resolveBackgroundPath(backgroundId) !== null;
+  const visualStyle = getVisualStyle(render.visualStyleId ?? DEFAULT_VISUAL_STYLE_ID);
+  const imageBackground = visualStyle?.layout !== 'progress-ring'
+    && resolveBackgroundPath(backgroundId) !== null;
 
   const graph = [
     ...buildPhaseGraph(0, 'work', {
       phase: 'work',
       durationSeconds: render.workSeconds,
+      workSeconds: render.workSeconds,
+      breakSeconds: render.breakSeconds,
       width: render.width,
       height: render.height,
       fps: render.fps,
@@ -307,6 +442,8 @@ function buildFilterGraph(render) {
     ...buildPhaseGraph(1, 'break', {
       phase: 'break',
       durationSeconds: render.breakSeconds,
+      workSeconds: render.workSeconds,
+      breakSeconds: render.breakSeconds,
       width: render.width,
       height: render.height,
       fps: render.fps,
@@ -376,8 +513,10 @@ function buildFilterGraph(render) {
 function buildFfmpegArgs(render, temporaryPath) {
   const totalSeconds = render.workSeconds + render.breakSeconds;
   const graph = buildFilterGraph(render);
+  const visualStyle = getVisualStyle(render.visualStyleId ?? DEFAULT_VISUAL_STYLE_ID);
+  const progressRingLayout = visualStyle.layout === 'progress-ring';
   const backgroundId = render.backgroundId ?? DEFAULT_BACKGROUND_ID;
-  const backgroundPath = resolveBackgroundPath(backgroundId);
+  const backgroundPath = progressRingLayout ? null : resolveBackgroundPath(backgroundId);
   const audioTrackId = render.audioTrackId ?? DEFAULT_AUDIO_TRACK_ID;
   const audioPath = resolveAudioTrackPath(audioTrackId);
   const phaseChimesEnabled = render.phaseChimesEnabled ?? DEFAULT_PHASE_CHIMES_ENABLED;
@@ -395,9 +534,9 @@ function buildFfmpegArgs(render, temporaryPath) {
     ]
     : [
       '-f', 'lavfi',
-      '-i', `color=c=${formatColor(render.workColor)}:s=${render.width}x${render.height}:r=${render.fps}:d=${render.workSeconds}`,
+      '-i', `color=c=${formatColor(progressRingLayout ? PROGRESS_RING_BACKGROUND_COLOR : render.workColor)}:s=${render.width}x${render.height}:r=${render.fps}:d=${render.workSeconds}`,
       '-f', 'lavfi',
-      '-i', `color=c=${formatColor(render.breakColor)}:s=${render.width}x${render.height}:r=${render.fps}:d=${render.breakSeconds}`,
+      '-i', `color=c=${formatColor(progressRingLayout ? PROGRESS_RING_BACKGROUND_COLOR : render.breakColor)}:s=${render.width}x${render.height}:r=${render.fps}:d=${render.breakSeconds}`,
     ];
   if (audioPath) {
     inputs.push('-stream_loop', '-1', '-i', audioPath);

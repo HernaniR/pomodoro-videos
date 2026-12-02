@@ -14,6 +14,7 @@ const {
 const {
   DEFAULT_BACKGROUND_ID,
   listBackgrounds,
+  resolveBackgroundPath,
 } = require('../src/render/backgrounds');
 const {
   DEFAULT_AUDIO_TRACK_ID,
@@ -549,12 +550,12 @@ test('renders all visual styles with the selected size, position, font, and labe
   await prepareConfig(config);
   const jobs = new RenderJobs(config, silentLogger);
   const styles = listVisualStyles();
-  const positions = ['center', 'top', 'bottom'];
-  const fonts = ['sans', 'serif', 'mono'];
-  const sizes = [100, 120, 150];
+  const positions = ['center', 'top', 'bottom', 'center'];
+  const fonts = ['sans', 'serif', 'mono', 'sans'];
+  const sizes = [100, 120, 150, 100];
   const frames = [];
 
-  assert.equal(styles.length, 3);
+  assert.equal(styles.length, 4);
   for (const [index, style] of styles.entries()) {
     const render = {
       ...config.render,
@@ -584,11 +585,18 @@ test('renders all visual styles with the selected size, position, font, and labe
     frames.push(extractFrame(jobs.getOutputPath(started.id), 0));
 
     const graph = buildFilterGraph(render);
-    assert.ok(graph.includes(`font='${['DejaVu Sans', 'DejaVu Serif', 'DejaVu Sans Mono'][index]}'`));
-    assert.ok(graph.includes(`y=${['h*0.48', 'h*0.20', 'h*0.68'][index]}`));
-    const timerSizeRatio = style.id === 'editorial' ? 0.13 : 0.12;
-    const expectedTimerSize = Math.round(config.render.height * timerSizeRatio * sizes[index] / 100);
-    assert.ok(graph.includes(`fontsize=${expectedTimerSize}:x=(w-text_w)/2:y=`));
+    assert.ok(graph.includes(`font='${['DejaVu Sans', 'DejaVu Serif', 'DejaVu Sans Mono', 'DejaVu Sans'][index]}'`));
+    if (style.id === 'focus-ring') {
+      assert.match(graph, /geq=r=/);
+      assert.match(graph, /P O M O D O R O/);
+      assert.match(graph, /overlay=x=.*eof_action=repeat/);
+      assert.doesNotMatch(graph, /NaN/);
+    } else {
+      assert.ok(graph.includes(`y=${['h*0.48', 'h*0.20', 'h*0.68'][index]}`));
+      const timerSizeRatio = style.id === 'editorial' ? 0.13 : 0.12;
+      const expectedTimerSize = Math.round(config.render.height * timerSizeRatio * sizes[index] / 100);
+      assert.ok(graph.includes(`fontsize=${expectedTimerSize}:x=(w-text_w)/2:y=`));
+    }
     assert.ok(graph.includes(`text='${render.workLabel}'`));
     assert.ok(graph.includes(`text='${render.breakLabel}'`));
     if (style.id === 'soft-card') {
@@ -599,6 +607,7 @@ test('renders all visual styles with the selected size, position, font, and labe
   }
   assert.notDeepEqual(frames[0], frames[1]);
   assert.notDeepEqual(frames[1], frames[2]);
+  assert.notDeepEqual(frames[2], frames[3]);
 
   const hiddenLabelsRender = {
     ...config.render,
@@ -616,6 +625,71 @@ test('renders all visual styles with the selected size, position, font, and labe
   });
   assert.doesNotMatch(hiddenLabelsGraph, /text='WORK'|text='BREAK'/);
   assert.match(hiddenLabelsGraph, /text='%\{eif/);
+});
+
+test('renders a progress ring that depletes with each phase countdown', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-focus-ring-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = createTestConfig(root);
+  await prepareConfig(config);
+  const jobs = new RenderJobs(config, silentLogger);
+  const render = {
+    ...config.render,
+    backgroundId: 'forest',
+    visualStyleId: 'focus-ring',
+    workSeconds: 4,
+    breakSeconds: 2,
+  };
+  const started = jobs.start(render);
+  const completed = await waitForJob(jobs, started.id);
+  assert.equal(completed.status, 'completed', completed.error);
+
+  const videoPath = jobs.getOutputPath(started.id);
+  const probe = spawnSync('ffprobe', [
+    '-v', 'error',
+    '-show_entries', 'format=duration:stream=codec_name,width,height,nb_frames',
+    '-of', 'json',
+    videoPath,
+  ], { encoding: 'utf8' });
+  assert.equal(probe.status, 0, probe.stderr);
+  const metadata = JSON.parse(probe.stdout);
+  assert.equal(metadata.streams[0].codec_name, 'h264');
+  assert.equal(metadata.streams[0].width, config.render.width);
+  assert.equal(metadata.streams[0].height, config.render.height);
+  assert.equal(metadata.streams[0].nb_frames, '60');
+  assert.ok(Math.abs(Number(metadata.format.duration) - 6) < 0.01);
+
+  const args = buildFfmpegArgs(render, path.join(root, 'focus-ring-probe.mp4'));
+  assert.ok(!args.includes(resolveBackgroundPath('forest')));
+  const graph = args[args.indexOf('-filter_complex') + 1];
+  assert.match(graph, /T\/4/);
+  assert.match(graph, /T\/2/);
+  assert.ok(graph.includes("text='0\\:04 / 0\\:02':fontcolor=0xF4F6FA:fontsize="));
+  assert.doesNotMatch(graph, /NaN/);
+
+  const orangePixelsInRing = (frame) => {
+    let count = 0;
+    for (let y = 24; y < 156; y += 1) {
+      for (let x = 20; x < 150; x += 1) {
+        const offset = (y * config.render.width + x) * 3;
+        if (frame[offset] > 170
+          && frame[offset + 1] > 75
+          && frame[offset + 1] < 190
+          && frame[offset + 2] < 150) {
+          count += 1;
+        }
+      }
+    }
+    return count;
+  };
+  const fullWorkRing = orangePixelsInRing(extractFrame(videoPath, 0));
+  const halfWorkRing = orangePixelsInRing(extractFrame(videoPath, 20));
+  const nearlyEmptyWorkRing = orangePixelsInRing(extractFrame(videoPath, 39));
+  const fullBreakRing = orangePixelsInRing(extractFrame(videoPath, 40));
+  assert.ok(fullWorkRing > 0, 'the work phase should start with a visible progress ring');
+  assert.ok(fullWorkRing > halfWorkRing * 1.5, 'the ring should visibly deplete during work');
+  assert.ok(halfWorkRing > nearlyEmptyWorkRing * 1.5, 'the ring should keep depleting near the end');
+  assert.ok(fullBreakRing > nearlyEmptyWorkRing * 2, 'the ring should refill when the break begins');
 });
 
 test('renders each animation level with synchronized phase transitions and duration', async (t) => {
@@ -857,7 +931,7 @@ test('API validates JSON, returns progress, and serves only completed output', a
   assert.equal(publicConfig.defaultVisualStyleId, DEFAULT_VISUAL_STYLE_ID);
   assert.deepEqual(
     publicConfig.visualStyles.map(({ id }) => id),
-    ['classic', 'soft-card', 'editorial'],
+    ['classic', 'soft-card', 'editorial', 'focus-ring'],
   );
   assert.equal(publicConfig.defaultFontId, DEFAULT_FONT_ID);
   assert.deepEqual(publicConfig.fonts, listFonts());
