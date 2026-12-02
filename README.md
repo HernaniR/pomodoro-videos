@@ -5,14 +5,15 @@ con bloques de trabajo y descanso, contador regresivo y fondos visuales
 predefinidos, además del fondo sólido configurable original. Se puede añadir
 una pista ambiental AAC opcional; por defecto, el vídeo sigue siendo silencioso.
 El estilo visual puede elegirse entre Clásico, Tarjeta suave y Editorial, y el
-contador, la tipografía y las etiquetas de fase se pueden personalizar.
+contador, la tipografía, las etiquetas de fase y el nivel de animación se
+pueden personalizar.
 
 ## Requisitos
 
 - Node.js 26.13.1 LTS o posterior.
 - FFmpeg 6.1.1 disponible en `PATH`, con los filtros `color`, `scale`, `crop`,
-  `drawtext`, `concat`, `atrim`, `volume` y `afade`, y los encoders `libx264`
-  y AAC.
+  `drawtext`, `concat`, `fade`, `atrim`, `volume` y `afade`, y los encoders
+  `libx264` y AAC.
 - `ffprobe` para inspeccionar metadatos de los vídeos.
 - Fuentes DejaVu Sans, DejaVu Serif y DejaVu Sans Mono disponibles para
   `drawtext`.
@@ -76,6 +77,7 @@ omite `backgroundId`, se mantiene el fondo sólido original; si se omite
   "workColor": "#263238",
   "breakColor": "#37474F",
   "backgroundId": "forest",
+  "animationLevelId": "subtle",
   "visualStyleId": "soft-card",
   "timerSize": 115,
   "timerPosition": "bottom",
@@ -98,19 +100,27 @@ Las duraciones solo aceptan enteros positivos hasta los valores del MVP
 (1500 y 300 segundos). Resolución, FPS, encoder, filtros, rutas y argumentos
 FFmpeg no se reciben del cliente. Los IDs disponibles son `solid`, `forest`,
 `sunset` y `night`; la pista de audio disponible es `soft-ambience` (o `none`).
-Los estilos son `classic`, `soft-card` y `editorial`; las fuentes son `sans`,
-`serif` y `mono`; las posiciones son `center`, `top` y `bottom`. `timerSize`
-es un porcentaje entre 70 y 150. Las etiquetas admiten de 1 a 16 letras,
+Los niveles de animación son `none`, `subtle` y `dynamic`; `none` es el
+predeterminado para conservar el comportamiento actual. Los estilos son
+`classic`, `soft-card` y `editorial`; las fuentes son `sans`, `serif` y `mono`;
+las posiciones son `center`, `top` y `bottom`. `timerSize` es un porcentaje
+entre 70 y 150. Las etiquetas admiten de 1 a 16 letras,
 números, espacios, guiones o guiones bajos. El volumen de audio es un número
 entre `0` y `1`. No se aceptan rutas de imagen o audio ni filtros FFmpeg.
+
+Los niveles `subtle` y `dynamic` desplazan lentamente los fondos de imagen y
+aplican un fundido suave entre trabajo y descanso. Los fondos de color sólido
+permanecen estáticos, pero conservan el fundido. Si no se envía
+`animationLevelId`, no se añade movimiento ni transición.
 
 ## API local
 
 - `GET /api/config`: opciones públicas predeterminadas y catálogos de fondos,
-  audio, estilos, fuentes y posiciones.
+  audio, niveles de animación, estilos, fuentes y posiciones.
 - `POST /api/renders`: inicia un trabajo y devuelve `202` con su identificador.
   Acepta un JSON opcional con las duraciones, colores y un `backgroundId`
-  permitido, además de opciones visuales, `audioTrackId` y `audioVolume`.
+  permitido, además de `animationLevelId`, otras opciones visuales,
+  `audioTrackId` y `audioVolume`.
   Omitir las nuevas opciones mantiene los valores predeterminados y la
   compatibilidad con clientes CLI anteriores.
 - `GET /api/renders/<id>`: consulta estado, progreso y enlace de descarga.
@@ -144,8 +154,9 @@ node --test
 ```
 
 Las pruebas generan clips breves para comprobar duración, resolución, FPS,
-contador, transición de fase, estilos visuales, posiciones, fuentes, etiquetas,
-salida silenciosa y audio AAC, API y errores de FFmpeg.
+contador, niveles de animación, movimiento de fondos, fundidos entre fases,
+estilos visuales, posiciones, fuentes, etiquetas, salida silenciosa y audio
+AAC, API y errores de FFmpeg.
 
 ## Archivos de ejecución
 

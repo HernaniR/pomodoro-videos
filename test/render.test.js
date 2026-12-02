@@ -8,6 +8,10 @@ const test = require('node:test');
 const { loadConfig, validateConfig } = require('../src/config');
 const { buildFfmpegArgs, buildFilterGraph, buildTimerText } = require('../src/render/ffmpeg');
 const {
+  DEFAULT_ANIMATION_LEVEL_ID,
+  listAnimationLevels,
+} = require('../src/render/animations');
+const {
   DEFAULT_BACKGROUND_ID,
   listBackgrounds,
 } = require('../src/render/backgrounds');
@@ -141,6 +145,7 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
       backgroundId: DEFAULT_BACKGROUND_ID,
       audioTrackId: DEFAULT_AUDIO_TRACK_ID,
       audioVolume: DEFAULT_AUDIO_VOLUME,
+      animationLevelId: DEFAULT_ANIMATION_LEVEL_ID,
       visualStyleId: DEFAULT_VISUAL_STYLE_ID,
       timerSize: DEFAULT_TIMER_SIZE,
       timerPosition: DEFAULT_TIMER_POSITION,
@@ -151,9 +156,17 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
     },
   );
   assert.equal(validateRenderRequest({ backgroundId: 'forest' }, config).backgroundId, 'forest');
+  for (const { id } of listAnimationLevels()) {
+    assert.equal(validateRenderRequest({ animationLevelId: id }, config).animationLevelId, id);
+  }
+  assert.throws(
+    () => validateRenderRequest({ animationLevelId: 'pan-fast' }, config),
+    (error) => error instanceof HttpError && error.statusCode === 400,
+  );
   const audioRender = validateRenderRequest({
     audioTrackId: 'soft-ambience',
     audioVolume: 0.4,
+    animationLevelId: 'subtle',
   }, config);
   assert.equal(audioRender.audioTrackId, 'soft-ambience');
   assert.equal(audioRender.audioVolume, 0.4);
@@ -562,6 +575,68 @@ test('renders all visual styles with the selected size, position, font, and labe
   assert.match(hiddenLabelsGraph, /text='%\{eif/);
 });
 
+test('renders each animation level with synchronized phase transitions and duration', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-animation-levels-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = createTestConfig(root);
+  await prepareConfig(config);
+  const jobs = new RenderJobs(config, silentLogger);
+  const levels = listAnimationLevels();
+  assert.deepEqual(levels.map(({ id }) => id), ['none', 'subtle', 'dynamic']);
+
+  for (const [index, level] of levels.entries()) {
+    const render = {
+      ...config.render,
+      workSeconds: 2,
+      breakSeconds: 2,
+      backgroundId: 'forest',
+      visualStyleId: 'soft-card',
+      animationLevelId: level.id,
+    };
+    const graph = buildFilterGraph(render);
+    if (level.id === 'none') {
+      assert.doesNotMatch(graph, /sin\(t\*|fade=t=/);
+    } else {
+      assert.match(graph, /sin\(t\*/);
+      assert.match(graph, /fade=t=out:st=/);
+      assert.match(graph, /fade=t=in:st=0:d=/);
+    }
+    assert.ok(graph.includes(`text='${buildTimerText(render.workSeconds)}'`));
+    assert.ok(graph.includes(`text='${buildTimerText(render.breakSeconds)}'`));
+
+    const started = jobs.start(render);
+    const completed = await waitForJob(jobs, started.id);
+    assert.equal(completed.status, 'completed', `${level.id} render failed`);
+
+    const probe = spawnSync('ffprobe', [
+      '-v', 'error',
+      '-show_entries', 'format=duration:stream=nb_frames',
+      '-of', 'json',
+      jobs.getOutputPath(started.id),
+    ], { encoding: 'utf8' });
+    assert.equal(probe.status, 0, probe.stderr);
+    const metadata = JSON.parse(probe.stdout);
+    assert.equal(metadata.streams[0].nb_frames, '40');
+    assert.ok(Math.abs(Number(metadata.format.duration) - 4) < 0.01);
+
+    const boundaryFrame = extractFrame(jobs.getOutputPath(started.id), 20);
+    const blackFrameDifference = meanAbsoluteDifference(
+      boundaryFrame,
+      Buffer.alloc(boundaryFrame.length),
+    );
+    if (level.id === 'none') {
+      assert.ok(blackFrameDifference > 10, 'default transition should remain a direct cut');
+    } else {
+      assert.ok(blackFrameDifference < 5, `${level.id} transition should fade from black`);
+      const fadedInFrame = extractFrame(jobs.getOutputPath(started.id), 23);
+      assert.ok(
+        meanAbsoluteDifference(fadedInFrame, Buffer.alloc(fadedInFrame.length)) > 5,
+        `${level.id} transition should fade into the break scene`,
+      );
+    }
+  }
+});
+
 test('renders optional ambient audio in sync with video and encodes AAC', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-audio-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -636,6 +711,11 @@ test('API validates JSON, returns progress, and serves only completed output', a
     [DEFAULT_AUDIO_TRACK_ID, 'soft-ambience'],
   );
   assert.ok(publicConfig.audioTracks.every((track) => !Object.hasOwn(track, 'fileName')));
+  assert.equal(publicConfig.defaultAnimationLevelId, DEFAULT_ANIMATION_LEVEL_ID);
+  assert.deepEqual(
+    publicConfig.animationLevels,
+    listAnimationLevels(),
+  );
   assert.equal(publicConfig.defaultVisualStyleId, DEFAULT_VISUAL_STYLE_ID);
   assert.deepEqual(
     publicConfig.visualStyles.map(({ id }) => id),
@@ -690,6 +770,7 @@ test('API validates JSON, returns progress, and serves only completed output', a
     { visualStyleId: 'unknown' },
     { timerPosition: 'left' },
     { workLabel: 'x:drawbox=1' },
+    { animationLevelId: 'zoom=10' },
   ]) {
     const invalidVisualResponse = await fetch(`${baseUrl}/api/renders`, {
       method: 'POST',

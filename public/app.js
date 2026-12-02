@@ -13,6 +13,7 @@ const workColorInput = document.querySelector('#work-color');
 const breakColorInput = document.querySelector('#break-color');
 const backgroundOptions = document.querySelector('#background-options');
 const colorOptions = document.querySelector('#color-options');
+const animationLevelSelect = document.querySelector('#animation-level');
 const visualStyleOptions = document.querySelector('#visual-style-options');
 const fontSelect = document.querySelector('#font-id');
 const timerPositionSelect = document.querySelector('#timer-position');
@@ -301,6 +302,8 @@ async function loadConfig() {
       || config.defaultAudioVolume < 0
       || config.defaultAudioVolume > 1
       || !Array.isArray(config.audioTracks)
+      || typeof config.defaultAnimationLevelId !== 'string'
+      || !Array.isArray(config.animationLevels)
       || typeof config.defaultVisualStyleId !== 'string'
       || !Array.isArray(config.visualStyles)
       || typeof config.defaultFontId !== 'string'
@@ -322,6 +325,12 @@ async function loadConfig() {
     }
 
     renderBackgroundOptions(config.backgrounds, config.defaultBackgroundId);
+    renderSelectOptions(
+      animationLevelSelect,
+      config.animationLevels,
+      config.defaultAnimationLevelId,
+      'El catálogo de animaciones recibido no tiene el formato esperado.',
+    );
     renderVisualStyles(config.visualStyles, config.defaultVisualStyleId);
     renderSelectOptions(
       fontSelect,
@@ -438,6 +447,7 @@ form.addEventListener('submit', async (event) => {
     workSeconds: Number(workMinutesInput.value) * 60,
     breakSeconds: Number(breakMinutesInput.value) * 60,
     backgroundId: backgroundOptions.querySelector('input[name="backgroundId"]:checked')?.value,
+    animationLevelId: animationLevelSelect.value,
     visualStyleId: visualStyleOptions.querySelector('input[name="visualStyleId"]:checked')?.value,
     timerSize: Number(timerSizeInput.value),
     timerPosition: timerPositionSelect.value,

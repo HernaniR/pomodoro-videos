@@ -94,6 +94,7 @@ pomodoro-videos/
 ├── src/
 │   ├── render/
 │   │   ├── audio.js
+│   │   ├── animations.js
 │   │   ├── backgrounds.js
 │   │   ├── ffmpeg.js
 │   │   ├── jobs.js
@@ -160,6 +161,18 @@ ocultar las etiquetas WORK/BREAK o cambiarlas por textos limitados a 16 letras,
 números, espacios, guiones o guiones bajos. Con las opciones omitidas se
 conserva exactamente el estilo y tamaño anteriores.
 
+El catálogo cerrado `animationLevelId` ofrece `none`, `subtle` y `dynamic`;
+`none` es el predeterminado para conservar el render histórico. Los otros dos
+niveles aplican `scale` y un `crop` con desplazamiento sinusoidal basado en el
+tiempo del fotograma, solo a fondos de imagen. Usan un overscan del 6% o 12% y
+movimientos lentos (frecuencias de 0.045 y 0.085 radianes por segundo); los
+fondos sólidos no reciben movimiento artificial.
+Además, se aplica `fade` al final del segmento de trabajo y al inicio del
+descanso antes de `concat` (0.35 y 0.55 segundos). El temporizador se dibuja
+antes del fundido, de modo que sus timestamps y la duración total no cambian.
+Los perfiles y valores del filtro se definen en el servidor; el cliente solo
+envía el identificador.
+
 La ejecución usará `spawn` con una lista de argumentos, `shell: false` y stdin
 desconectado (`-nostdin`). Las opciones FFmpeg se construirán en el servidor a
 partir de valores validados; no se aceptarán comandos, filtros, argumentos,
@@ -178,9 +191,10 @@ diagnosticar fallos sin acumular salida ilimitada en memoria.
 
 ## Validación de esta fase
 
-`node --test` ejecuta once pruebas automáticas sin instalar dependencias. Se
+`node --test` ejecuta pruebas automáticas sin instalar dependencias. Se
 verifican validación de JSON, expresiones del contador, porcentaje y fase,
-render MP4 corto para cada fondo y estilo visual, posiciones, fuentes, tamaño y
+render MP4 corto para cada fondo, estilo visual y nivel de animación,
+movimiento, fundidos y sincronización de fase, posiciones, fuentes, tamaño y
 etiquetas visibles/ocultas, salida silenciosa por defecto, pista ambiental AAC,
 volumen y duración de audio/vídeo, metadatos exactos, flujo de la API, descarga
 y errores de inicio/código de salida.
@@ -204,7 +218,9 @@ fotograma de trabajo y `BREAK 05:00` en el primer fotograma de descanso.
 El cuerpo de `POST /api/renders` admite solo `workSeconds`, `breakSeconds`,
 `workColor`, `breakColor` y el ID opcional `backgroundId` (`solid`, `forest`,
 `sunset` o `night`), `audioTrackId` (`none` o `soft-ambience`) y
-`audioVolume` (número finito de 0 a 1). La pista predeterminada es `none`; el
+`audioVolume` (número finito de 0 a 1). `animationLevelId` acepta `none`,
+`subtle` o `dynamic`; su valor predeterminado es `none`. La pista de audio
+predeterminada es `none`; el
 volumen predeterminado es `0.6`. Los campos visuales opcionales son
 `visualStyleId` (`classic`, `soft-card`, `editorial`), `timerSize` (entero de
 70 a 150), `timerPosition` (`center`, `top`, `bottom`), `fontId` (`sans`,
@@ -251,8 +267,8 @@ serán valores modificables por una solicitud HTTP.
 
 ## Limitaciones conocidas
 
-- FFmpeg y los filtros se verificaron en Ubuntu 24.04 con FFmpeg 6.1.1; otras
-  plataformas o builds pueden diferir.
+- FFmpeg y los filtros `crop` con expresiones temporales y `fade` se verificaron
+  en Ubuntu 24.04 con FFmpeg 6.1.1; otras plataformas o builds pueden diferir.
 - DejaVu Sans, DejaVu Serif y DejaVu Sans Mono deben estar instaladas para usar
   todas las opciones tipográficas.
 - El renderizado de 30 minutos puede consumir CPU, espacio en disco y tiempo;
@@ -260,7 +276,7 @@ serán valores modificables por una solicitud HTTP.
 - Los trabajos se mantienen en memoria y se pierden al reiniciar el servidor.
 - La configuración no es editable desde la interfaz en el MVP.
 - Solo hay una pista ambiental original; no incluye múltiples pistas, música
-  comercial, fondos personalizados, animaciones ni generación por lotes.
+  comercial, fondos personalizados ni generación por lotes.
 
 ## Origen y uso comercial del audio
 

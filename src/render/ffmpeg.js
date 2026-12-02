@@ -5,6 +5,11 @@ const {
   resolveAudioTrackPath,
 } = require('./audio');
 const {
+  DEFAULT_ANIMATION_LEVEL_ID,
+  getAnimationLevel,
+  isAnimationLevelId,
+} = require('./animations');
+const {
   DEFAULT_BREAK_LABEL,
   DEFAULT_FONT_ID,
   DEFAULT_SHOW_PHASE_LABELS,
@@ -26,6 +31,24 @@ function formatColor(color) {
 function buildTimerText(durationSeconds) {
   const remaining = `(${durationSeconds}-floor(t))`;
   return `%{eif\\:floor(${remaining}/60)\\:d\\:2}\\:%{eif\\:mod(${remaining}\\,60)\\:d\\:2}`;
+}
+
+function buildBackgroundFilters({ imageBackground, animationLevel, width, height }) {
+  if (!imageBackground) {
+    return '';
+  }
+  if (animationLevel.backgroundScale === 1) {
+    return `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},setsar=1`;
+  }
+
+  const scaledWidth = Math.ceil(width * animationLevel.backgroundScale);
+  const scaledHeight = Math.ceil(height * animationLevel.backgroundScale);
+  const time = `t*${animationLevel.panFrequency}`;
+  return [
+    `scale=${scaledWidth}:${scaledHeight}:force_original_aspect_ratio=increase`,
+    `crop=${width}:${height}:x='(in_w-out_w)/2*(1+sin(${time}))':y='(in_h-out_h)/2*(1+sin(${time}+3.1416))'`,
+    'setsar=1',
+  ].join(',');
 }
 
 function estimateTextWidth(text, fontId, fontSize) {
@@ -128,6 +151,7 @@ function getDrawtextParts({
   fps,
   imageBackground = false,
   visualStyleId = DEFAULT_VISUAL_STYLE_ID,
+  animationLevelId = DEFAULT_ANIMATION_LEVEL_ID,
   timerSize = DEFAULT_TIMER_SIZE,
   timerPosition = DEFAULT_TIMER_POSITION,
   fontId = DEFAULT_FONT_ID,
@@ -136,9 +160,10 @@ function getDrawtextParts({
   breakLabel = DEFAULT_BREAK_LABEL,
 }, roundedCards = false) {
   const visualStyle = getVisualStyle(visualStyleId);
+  const animationLevel = getAnimationLevel(animationLevelId);
   const font = getFont(fontId);
   const position = getTimerPosition(timerPosition);
-  if (!visualStyle || !font || !position) {
+  if (!visualStyle || !animationLevel || !font || !position) {
     throw new Error('Unsupported visual render option');
   }
 
@@ -165,12 +190,20 @@ function getDrawtextParts({
       : visualStyle.contrast === 'outline'
         ? `:borderw=${editorialTimerBorder}:bordercolor=black@0.88:shadowcolor=black@0.9:shadowx=3:shadowy=3`
         : '';
-  const scaleFilters = imageBackground
-    ? `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},setsar=1`
-    : '';
+  const scaleFilters = buildBackgroundFilters({
+    imageBackground,
+    animationLevel,
+    width,
+    height,
+  });
   const outputFilters = imageBackground
     ? 'format=yuv420p'
     : `scale=${width}:${height},format=yuv420p`;
+  const transitionFilter = animationLevel.transitionSeconds === 0
+    ? null
+    : phase === 'work'
+      ? `fade=t=out:st=${durationSeconds - animationLevel.transitionSeconds}:d=${animationLevel.transitionSeconds}`
+      : `fade=t=in:st=0:d=${animationLevel.transitionSeconds}`;
 
   const textFilters = [];
   if (showPhaseLabels) {
@@ -186,6 +219,7 @@ function getDrawtextParts({
     scaleFilters,
     outputFilters,
     textFilters,
+    transitionFilter,
     cardOverlay: visualStyle.contrast === 'card' && roundedCards
       ? buildCardAlphaExpression({
         width,
@@ -205,8 +239,13 @@ function getDrawtextParts({
 }
 
 function buildDrawtext(options) {
-  const { scaleFilters, outputFilters, textFilters } = getDrawtextParts(options);
-  return [scaleFilters, ...textFilters, outputFilters].filter(Boolean).join(',');
+  const {
+    scaleFilters,
+    outputFilters,
+    textFilters,
+    transitionFilter,
+  } = getDrawtextParts(options);
+  return [scaleFilters, ...textFilters, transitionFilter, outputFilters].filter(Boolean).join(',');
 }
 
 function buildPhaseGraph(inputIndex, outputName, options) {
@@ -215,6 +254,7 @@ function buildPhaseGraph(inputIndex, outputName, options) {
     return [`[${inputIndex}:v]${[
       parts.scaleFilters,
       ...parts.textFilters,
+      parts.transitionFilter,
       parts.outputFilters,
     ].filter(Boolean).join(',')}[${outputName}]`];
   }
@@ -226,7 +266,11 @@ function buildPhaseGraph(inputIndex, outputName, options) {
     `[${inputIndex}:v]${parts.scaleFilters || 'null'}[${baseName}]`,
     `color=c=black@0:s=${parts.cardOverlay.width}x${parts.cardOverlay.height}:r=${options.fps}:d=${options.durationSeconds},format=rgba,geq=r=0:g=0:b=0:a='${parts.cardOverlay.alpha}'[${cardsName}]`,
     `[${baseName}][${cardsName}]overlay=x=(main_w-overlay_w)/2:y=${parts.cardOverlay.top}:shortest=1:format=auto[${overlayName}]`,
-    `[${overlayName}]${[...parts.textFilters, parts.outputFilters].filter(Boolean).join(',')}[${outputName}]`,
+    `[${overlayName}]${[
+      ...parts.textFilters,
+      parts.transitionFilter,
+      parts.outputFilters,
+    ].filter(Boolean).join(',')}[${outputName}]`,
   ];
 }
 
@@ -234,6 +278,10 @@ function buildFilterGraph(render) {
   const backgroundId = render.backgroundId ?? DEFAULT_BACKGROUND_ID;
   if (!isBackgroundId(backgroundId)) {
     throw new Error(`Unsupported background ID: ${backgroundId}`);
+  }
+  const animationLevelId = render.animationLevelId ?? DEFAULT_ANIMATION_LEVEL_ID;
+  if (!isAnimationLevelId(animationLevelId)) {
+    throw new Error(`Unsupported animation level ID: ${animationLevelId}`);
   }
   const imageBackground = resolveBackgroundPath(backgroundId) !== null;
 
@@ -245,6 +293,7 @@ function buildFilterGraph(render) {
       height: render.height,
       fps: render.fps,
       imageBackground,
+      animationLevelId,
       visualStyleId: render.visualStyleId,
       timerSize: render.timerSize,
       timerPosition: render.timerPosition,
@@ -260,6 +309,7 @@ function buildFilterGraph(render) {
       height: render.height,
       fps: render.fps,
       imageBackground,
+      animationLevelId,
       visualStyleId: render.visualStyleId,
       timerSize: render.timerSize,
       timerPosition: render.timerPosition,

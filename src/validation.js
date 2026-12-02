@@ -1,5 +1,9 @@
 const { DEFAULT_BACKGROUND_ID, isBackgroundId } = require('./render/backgrounds');
 const {
+  DEFAULT_ANIMATION_LEVEL_ID,
+  isAnimationLevelId,
+} = require('./render/animations');
+const {
   DEFAULT_AUDIO_TRACK_ID,
   DEFAULT_AUDIO_VOLUME,
   isAudioTrackId,
@@ -41,6 +45,7 @@ function validateRenderRequest(value, config) {
     'backgroundId',
     'audioTrackId',
     'audioVolume',
+    'animationLevelId',
     'visualStyleId',
     'timerSize',
     'timerPosition',
@@ -101,6 +106,17 @@ function validateRenderRequest(value, config) {
     throw new HttpError(400, 'Invalid audioVolume; expected a number from 0 to 1');
   }
   render.audioVolume = audioVolume;
+
+  const animationLevelId = Object.hasOwn(value, 'animationLevelId')
+    ? value.animationLevelId
+    : DEFAULT_ANIMATION_LEVEL_ID;
+  if (!isAnimationLevelId(animationLevelId)) {
+    throw new HttpError(
+      400,
+      'Invalid animationLevelId; expected a supported animation level ID',
+    );
+  }
+  render.animationLevelId = animationLevelId;
 
   const visualStyleId = Object.hasOwn(value, 'visualStyleId')
     ? value.visualStyleId

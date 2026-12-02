@@ -11,6 +11,10 @@ const {
 } = require('./render/audio');
 const { DEFAULT_BACKGROUND_ID, listBackgrounds } = require('./render/backgrounds');
 const {
+  DEFAULT_ANIMATION_LEVEL_ID,
+  listAnimationLevels,
+} = require('./render/animations');
+const {
   DEFAULT_BREAK_LABEL,
   DEFAULT_FONT_ID,
   DEFAULT_SHOW_PHASE_LABELS,
@@ -168,6 +172,8 @@ function createHttpServer({ config, jobs, logger }) {
           defaultAudioTrackId: DEFAULT_AUDIO_TRACK_ID,
           defaultAudioVolume: DEFAULT_AUDIO_VOLUME,
           audioTracks: listAudioTracks(),
+          defaultAnimationLevelId: DEFAULT_ANIMATION_LEVEL_ID,
+          animationLevels: listAnimationLevels(),
           defaultVisualStyleId: DEFAULT_VISUAL_STYLE_ID,
           visualStyles: listVisualStyles(),
           defaultFontId: DEFAULT_FONT_ID,
