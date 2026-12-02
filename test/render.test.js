@@ -198,6 +198,38 @@ test('HTTP server restricts Host and Origin while allowing local and CLI clients
   assert.equal(startedRenders.length, 2);
 });
 
+test('serves public assets with MIME types and rejects private or traversed paths', async (t) => {
+  const config = createTestConfig(os.tmpdir());
+  const jobs = { start() {} };
+  const server = createHttpServer({ config, jobs, logger: silentLogger });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  const page = await fetch(`${baseUrl}/`);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-type'), /^text\/html; charset=utf-8$/);
+  assert.match(await page.text(), /Pomodoro Studio/);
+
+  const stylesheet = await fetch(`${baseUrl}/styles.css`);
+  assert.equal(stylesheet.status, 200);
+  assert.match(stylesheet.headers.get('content-type'), /^text\/css; charset=utf-8$/);
+  const script = await fetch(`${baseUrl}/app.js`);
+  assert.equal(script.status, 200);
+  assert.match(script.headers.get('content-type'), /^text\/javascript; charset=utf-8$/);
+
+  for (const pathname of [
+    '/config/default.json',
+    '/src/server.js',
+    '/logs/server.log',
+    '/output/render.mp4',
+    '/%2e%2e%2fsrc/server.js',
+  ]) {
+    const response = await fetch(new URL(pathname, baseUrl));
+    assert.equal(response.status, 404, `${pathname} should not be served`);
+  }
+});
+
 test('renders a short MP4 with exact timing, dimensions, FPS, countdown, and phase change', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-render-'));
   t.after(() => rm(root, { recursive: true, force: true }));

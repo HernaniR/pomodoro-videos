@@ -1,6 +1,6 @@
 const http = require('node:http');
 const { createReadStream } = require('node:fs');
-const { mkdir, stat } = require('node:fs/promises');
+const { mkdir, realpath, stat } = require('node:fs/promises');
 const path = require('node:path');
 const { loadConfig } = require('./config');
 const { createLogger } = require('./logger');
@@ -8,6 +8,20 @@ const { RenderJobs } = require('./render/jobs');
 const { HttpError, validateRenderRequest } = require('./validation');
 
 const JOB_ID_PATTERN = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
+const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
+const STATIC_CONTENT_TYPES = new Map([
+  ['.html', 'text/html; charset=utf-8'],
+  ['.css', 'text/css; charset=utf-8'],
+  ['.js', 'text/javascript; charset=utf-8'],
+]);
+
+function isWithinDirectory(directory, candidate) {
+  const relativePath = path.relative(directory, candidate);
+  return relativePath !== ''
+    && relativePath !== '..'
+    && !relativePath.startsWith(`..${path.sep}`)
+    && !path.isAbsolute(relativePath);
+}
 
 function sendJson(response, statusCode, value) {
   const body = `${JSON.stringify(value)}\n`;
@@ -18,6 +32,69 @@ function sendJson(response, statusCode, value) {
     'X-Content-Type-Options': 'nosniff',
   });
   response.end(body);
+}
+
+async function sendStaticFile(request, response, pathname, logger) {
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(pathname);
+  } catch {
+    throw new HttpError(400, 'Invalid path');
+  }
+  if (decodedPath.includes('\0')) {
+    throw new HttpError(400, 'Invalid path');
+  }
+
+  const relativePath = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '');
+  const filePath = path.resolve(PUBLIC_DIR, relativePath);
+  if (!isWithinDirectory(PUBLIC_DIR, filePath)) {
+    throw new HttpError(404, 'Not found');
+  }
+
+  let publicRealPath;
+  let fileRealPath;
+  try {
+    [publicRealPath, fileRealPath] = await Promise.all([
+      realpath(PUBLIC_DIR),
+      realpath(filePath),
+    ]);
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
+      throw new HttpError(404, 'Not found');
+    }
+    throw error;
+  }
+  if (!isWithinDirectory(publicRealPath, fileRealPath)) {
+    throw new HttpError(404, 'Not found');
+  }
+
+  const contentType = STATIC_CONTENT_TYPES.get(path.extname(fileRealPath).toLowerCase());
+  if (!contentType) {
+    throw new HttpError(404, 'Not found');
+  }
+
+  const fileStat = await stat(fileRealPath);
+  if (!fileStat.isFile()) {
+    throw new HttpError(404, 'Not found');
+  }
+
+  response.writeHead(200, {
+    'Content-Type': contentType,
+    'Content-Length': fileStat.size,
+    'Cache-Control': 'no-cache',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  if (request.method === 'HEAD') {
+    response.end();
+    return;
+  }
+
+  const stream = createReadStream(fileRealPath);
+  stream.on('error', (error) => {
+    logger.log('error', 'static_file_stream_failed', { message: error.message });
+    response.destroy();
+  });
+  stream.pipe(response);
 }
 
 async function readJsonBody(request, maximumBytes) {
@@ -55,14 +132,6 @@ function createHttpServer({ config, jobs, logger }) {
 
       const requestUrl = new URL(request.url, expectedOrigin);
       const pathname = requestUrl.pathname;
-
-      if (pathname === '/' && request.method === 'GET') {
-        sendJson(response, 200, {
-          name: 'Pomodoro Video Generator',
-          endpoints: ['GET /api/config', 'POST /api/renders', 'GET /api/renders/:id'],
-        });
-        return;
-      }
 
       if (pathname === '/api/config' && request.method === 'GET') {
         sendJson(response, 200, {
@@ -139,6 +208,10 @@ function createHttpServer({ config, jobs, logger }) {
         || pathname.startsWith('/api/renders/');
       if (knownPath) {
         throw new HttpError(405, 'Method not allowed');
+      }
+      if (request.method === 'GET' || request.method === 'HEAD') {
+        await sendStaticFile(request, response, pathname, logger);
+        return;
       }
       throw new HttpError(404, 'Not found');
     } catch (error) {

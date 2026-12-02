@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f4ef">
+    <meta
+      name="description"
+      content="Genera vídeos Pomodoro localmente con FFmpeg."
+    >
+    <title>Pomodoro Video Generator</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Pomodoro Video Generator, inicio">
+          <span class="brand-mark" aria-hidden="true">p</span>
+          <span class="brand-name">
+            Pomodoro Studio
+            <span class="brand-caption">VIDEO GENERATOR</span>
+          </span>
+        </a>
+        <span class="local-badge"><span aria-hidden="true"></span> Solo en este equipo</span>
+      </header>
+
+      <main>
+        <section class="intro" aria-labelledby="page-title">
+          <p class="eyebrow">TU ESPACIO DE CONCENTRACIÓN</p>
+          <h1 id="page-title">Un buen ritmo.<br><span>Un vídeo listo.</span></h1>
+          <p class="intro-copy">
+            Configura tu sesión Pomodoro y deja que FFmpeg prepare el vídeo en
+            este equipo.
+          </p>
+        </section>
+
+        <section class="studio-card" aria-labelledby="form-title">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">NUEVA GENERACIÓN</p>
+              <h2 id="form-title">Diseña tu sesión</h2>
+            </div>
+            <span class="step-badge">01 <span>/ 01</span></span>
+          </div>
+
+          <p id="load-message" class="load-message" role="status">
+            Cargando los valores del servidor…
+          </p>
+
+          <form id="render-form">
+            <fieldset id="render-fields" disabled>
+              <div class="duration-grid">
+                <label class="field">
+                  <span class="field-label">Tiempo de trabajo</span>
+                  <span class="number-wrap">
+                    <input
+                      id="work-seconds"
+                      name="workSeconds"
+                      type="number"
+                      min="1"
+                      step="1"
+                      required
+                      inputmode="numeric"
+                    >
+                    <span>seg</span>
+                  </span>
+                </label>
+                <label class="field">
+                  <span class="field-label">Tiempo de descanso</span>
+                  <span class="number-wrap">
+                    <input
+                      id="break-seconds"
+                      name="breakSeconds"
+                      type="number"
+                      min="1"
+                      step="1"
+                      required
+                      inputmode="numeric"
+                    >
+                    <span>seg</span>
+                  </span>
+                </label>
+              </div>
+
+              <div class="section-divider">
+                <span>APARIENCIA</span>
+                <span class="divider-line"></span>
+              </div>
+
+              <div class="color-grid">
+                <label class="color-field">
+                  <span class="color-copy">
+                    <span class="field-label">Color de trabajo</span>
+                    <span class="field-hint">Fondo del bloque de enfoque</span>
+                  </span>
+                  <input id="work-color" name="workColor" type="color">
+                </label>
+                <label class="color-field">
+                  <span class="color-copy">
+                    <span class="field-label">Color de descanso</span>
+                    <span class="field-hint">Fondo de la pausa</span>
+                  </span>
+                  <input id="break-color" name="breakColor" type="color">
+                </label>
+              </div>
+
+              <div class="output-spec">
+                <div class="spec-item">
+                  <span class="spec-label">Resolución</span>
+                  <strong id="resolution-value">—</strong>
+                </div>
+                <div class="spec-item">
+                  <span class="spec-label">Fotogramas por segundo</span>
+                  <strong id="fps-value">—</strong>
+                </div>
+                <p class="spec-note">
+                  La resolución y los FPS se mantienen como están configurados
+                  en el servidor.
+                </p>
+              </div>
+
+              <button id="submit-button" class="primary-button" type="submit">
+                <span>Generar vídeo</span>
+                <span class="button-arrow" aria-hidden="true">↗</span>
+              </button>
+            </fieldset>
+          </form>
+
+          <section class="progress-card" aria-labelledby="progress-title">
+            <div class="progress-heading">
+              <div>
+                <p class="eyebrow">ESTADO DEL RENDER</p>
+                <h2 id="progress-title">Tu vídeo</h2>
+              </div>
+              <span id="progress-percent" class="progress-percent">0%</span>
+            </div>
+            <progress id="render-progress" max="100" value="0">0%</progress>
+            <p id="status-message" class="status-message" role="status" aria-live="polite">
+              Esperando la configuración del servidor.
+            </p>
+            <p id="error-message" class="error-message" role="alert" hidden></p>
+            <a id="download-link" class="download-link" href="#" hidden>
+              Descargar vídeo <span aria-hidden="true">↓</span>
+            </a>
+          </section>
+        </section>
+
+        <footer class="page-footer">
+          <span>Procesamiento local · FFmpeg</span>
+          <span>Sin cargas ni servicios externos</span>
+        </footer>
+      </main>
+    </div>
+  </body>
+</html>

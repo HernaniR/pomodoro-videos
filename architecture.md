@@ -46,8 +46,9 @@ usuario; el repositorio se creó en la ruta elegida
 
 ## Componentes
 
-- **Interfaz:** no se implementa una interfaz web en esta fase. `scripts/render.js`
-  es un cliente CLI pequeño que envía JSON con `fetch` y consulta el progreso.
+- **Interfaz:** `public/` contiene la interfaz HTML, CSS y JavaScript sin
+  dependencias; inicia renders y consulta su progreso mediante la API local.
+  `scripts/render.js` sigue disponible como cliente CLI.
 - **Servidor local:** `src/server.js`, usando `node:http`. Gestiona las rutas de
   la API y enlaza exclusivamente `127.0.0.1`; no requiere Express ni middleware
   externo.
@@ -175,8 +176,8 @@ serán valores modificables por una solicitud HTTP.
 - Validar el host y puerto HTTP esperados en cada solicitud y restringir el
   origen de las solicitudes que inician renders, sin exigir `Origin` a clientes
   CLI.
-- Servir estáticos exclusivamente desde `public/`; normalizar y comprobar las
-  rutas resueltas para impedir salir de esa carpeta.
+- Servir solo HTML, CSS y JavaScript desde `public/`; normalizar las rutas y
+  comprobar sus destinos reales para impedir traversal o acceso por symlinks.
 - La API no ofrece servicio de archivos genérico y no publica `src/`, `config/`,
   `logs/` ni el directorio completo de salida. La descarga pasa por el
   identificador de un trabajo completado, nunca por una ruta del cliente.
