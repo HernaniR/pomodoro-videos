@@ -1,0 +1,27 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 4173
+  },
+  "ffmpegPath": "ffmpeg",
+  "render": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "workSeconds": 1500,
+    "breakSeconds": 300,
+    "workColor": "#263238",
+    "breakColor": "#37474F",
+    "preset": "ultrafast",
+    "crf": 18
+  },
+  "paths": {
+    "output": "output",
+    "logs": "logs"
+  },
+  "limits": {
+    "maxRequestBytes": 8192,
+    "maxWorkSeconds": 1500,
+    "maxBreakSeconds": 300
+  }
+}

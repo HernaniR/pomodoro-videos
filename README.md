@@ -1,0 +1,110 @@
+# Pomodoro Video Generator
+
+Generador local de vídeos Pomodoro para YouTube. El primer motor produce un
+MP4 H.264 de 30 minutos con 25 minutos de trabajo y 5 minutos de descanso,
+fondos de color y un contador regresivo integrado en los fotogramas.
+
+## Requisitos
+
+- Node.js 26.13.1 LTS o posterior.
+- FFmpeg 6.1.1 disponible en `PATH`, con los filtros `color`, `drawtext` y
+  `concat`, y el encoder `libx264`.
+- `ffprobe` para inspeccionar metadatos de los vídeos.
+- Fuente DejaVu Sans disponible para el filtro `drawtext`.
+
+No se necesitan paquetes npm ni dependencias externas de Node.js. El servidor
+utiliza módulos nativos y escucha solo en `127.0.0.1`.
+
+### Instalación de FFmpeg
+
+En Ubuntu:
+
+```sh
+sudo apt update
+sudo apt install ffmpeg
+ffmpeg -version
+ffprobe -version
+```
+
+En el entorno auditado, `apt update` notificó que falta la clave de firma del
+repositorio de Warp. FFmpeg pudo instalarse desde los índices oficiales de
+Ubuntu ya disponibles. Si ese error aparece en otra instalación, corrige o
+desactiva ese repositorio antes de actualizar los índices; no se debe omitir la
+verificación de firmas.
+
+## Iniciar el servidor
+
+Desde el directorio del repositorio:
+
+```sh
+node src/server.js
+```
+
+El servidor escucha en `http://127.0.0.1:4173`. No requiere instalación ni
+restauración de paquetes.
+
+## Generar el vídeo predeterminado
+
+En otra terminal, desde el directorio del repositorio:
+
+```sh
+node scripts/render.js
+```
+
+El cliente CLI inicia la generación, consulta el progreso y muestra la fase
+actual. Al terminar, el MP4 queda en `output/pomodoro-<id>.mp4`. El render
+predeterminado es 1920x1080, 30 FPS, H.264, trabajo 25:00 y descanso 05:00.
+Detén el servidor con `Ctrl+C`.
+
+Se pueden ajustar las duraciones o los colores con un archivo JSON local:
+
+```json
+{
+  "workSeconds": 10,
+  "breakSeconds": 5,
+  "workColor": "#263238",
+  "breakColor": "#37474F"
+}
+```
+
+Guarda, por ejemplo, esa configuración como `render.json` y ejecuta:
+
+```sh
+node scripts/render.js render.json
+```
+
+Las duraciones solo aceptan enteros positivos hasta los valores del MVP
+(1500 y 300 segundos). Resolución, FPS, encoder, filtros, rutas y argumentos
+FFmpeg no se reciben del cliente.
+
+## API local
+
+- `GET /api/config`: opciones públicas predeterminadas.
+- `POST /api/renders`: inicia un trabajo y devuelve `202` con su identificador.
+  Acepta un JSON opcional con las mismas claves del archivo de configuración.
+- `GET /api/renders/<id>`: consulta estado, progreso y enlace de descarga.
+- `GET /api/renders/<id>/file`: descarga el MP4 si el trabajo terminó.
+
+Solo se permite un render simultáneo; una petición concurrente devuelve `409`.
+Los trabajos y el progreso se guardan en memoria y se pierden al reiniciar el
+servidor.
+
+## Pruebas
+
+```sh
+node --test
+```
+
+Las pruebas generan clips breves para comprobar duración, resolución, FPS,
+contador, transición de fase, API y errores de FFmpeg.
+
+## Archivos de ejecución
+
+- `output/`: vídeos terminados.
+- `logs/server.log`: eventos y errores locales.
+- `config/default.json`: configuración del servidor y valores predeterminados.
+
+`output/` y `logs/` están excluidos de Git.
+
+Consulta [architecture.md](./architecture.md) para los detalles de componentes,
+progreso, validación y seguridad.

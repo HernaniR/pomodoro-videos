@@ -1,0 +1,201 @@
+# Arquitectura propuesta
+
+## Alcance del MVP
+
+Generar un MP4 local de 30 minutos con 25 minutos de trabajo seguidos de 5
+minutos de descanso. El temporizador forma parte del vídeo y se calcula a partir
+del tiempo de cada segmento de FFmpeg, no del reloj del navegador. La música y
+otros recursos de audio quedan fuera del MVP.
+
+## Auditoría del entorno
+
+Entorno comprobado el 30 de noviembre de 2026:
+
+| Componente | Resultado |
+| --- | --- |
+| Sistema | Ubuntu 24.04.5 LTS, Linux x64 |
+| Node.js | v26.13.1 LTS (`Lithium`) |
+| npm | v11.20.0, sin dependencias del proyecto |
+| FFmpeg | v6.1.1-3ubuntu5; ejecutable `/usr/bin/ffmpeg` |
+| Acceso desde Node.js | Correcto con `node:child_process.spawn` |
+| Filtros | `color`, `drawtext`, `concat`, `format` y `fps` disponibles |
+| Codificación | `libx264` disponible; también está disponible `aac` |
+| Prueba de filtros | Correcta: fondos de color, texto y concatenación de dos segmentos |
+| Temporizador | Correcta: expresiones `eif` en `drawtext` con minutos y segundos |
+| Prueba del MVP | Correcta: MP4 corto inspeccionado con `ffprobe` y muestras de imagen |
+| Generación completa | Correcta: MP4 1920x1080, 30 FPS, 30 minutos y 54.000 fotogramas |
+
+La generación completa de validación se realizó con FFmpeg 6.1.1 en 2 min 2 s
+de tiempo de pared y produjo un MP4 de 11.653.145 bytes. Se comprobaron los
+metadatos y seis fotogramas representativos, incluida la transición exacta
+trabajo/descanso. La instalación de FFmpeg se realizó con autorización del
+usuario.
+
+El entorno utiliza Node.js 26.13.1 LTS (`Lithium`), obtenido del paquete oficial
+de Node.js para Linux x64 y verificado mediante SHA-256 antes de instalarlo en
+`/opt/node-v26.13.1-linux-x64`. Los ejecutables están enlazados en
+`/usr/local/bin`. La distribución incluye npm 11.20.0, pero el proyecto no debe
+instalar ni importar paquetes externos.
+
+El primer `apt update` falló porque un repositorio externo de Warp no tenía
+disponible su clave de firma (`NO_PUBKEY`). FFmpeg se instaló desde el índice
+oficial de Ubuntu ya disponible, sin desactivar ni omitir la verificación de
+firmas. El directorio de trabajo original tampoco era escribible por el
+usuario; el repositorio se creó en la ruta elegida
+`/home/hernani/dev/repos-hernani/pomodoro-videos`.
+
+## Componentes
+
+- **Interfaz:** no se implementa una interfaz web en esta fase. `scripts/render.js`
+  es un cliente CLI pequeño que envía JSON con `fetch` y consulta el progreso.
+- **Servidor local:** `src/server.js`, usando `node:http`. Gestiona las rutas de
+  la API y enlaza exclusivamente `127.0.0.1`; no requiere Express ni middleware
+  externo.
+- **Configuración:** `config/default.json`, cargada y validada al arrancar.
+  Los valores se mantienen en el servidor; la API ofrece al navegador solo una
+  proyección pública y no las rutas del sistema.
+- **Trabajos:** `src/render/jobs.js`, mantiene en memoria el estado del trabajo
+  actual. Solo permite un render a la vez; las solicitudes concurrentes reciben
+  `409 Conflict`. Los trabajos no sobreviven al reinicio del proceso.
+- **Renderizador:** `src/render/ffmpeg.js`, crea argumentos y filtros a partir
+  de opciones validadas, ejecuta FFmpeg y traduce sus eventos y errores.
+- **Salida y registros:** `output/` contiene los MP4 generados y `logs/`
+  contiene los registros locales. Son datos de ejecución, no archivos públicos
+  del servidor web; ambos están excluidos de Git.
+
+### Estructura inicial propuesta
+
+```text
+pomodoro-videos/
+├── config/
+│   └── default.json
+├── logs/                 # runtime, ignored by Git
+├── output/               # runtime, ignored by Git
+├── scripts/
+│   └── render.js         # CLI client
+├── src/
+│   ├── render/
+│   │   ├── ffmpeg.js
+│   │   └── jobs.js
+│   ├── config.js
+│   ├── logger.js
+│   ├── server.js
+│   └── validation.js
+└── test/
+    └── render.test.js
+```
+
+La interfaz web y el servicio de archivos estáticos se posponen; no son
+necesarios para iniciar un render y consultar su progreso desde el cliente CLI.
+
+## Comunicación HTTP
+
+El navegador y el servidor comparten origen, por lo que `fetch` no requiere
+configurar CORS.
+
+1. `GET /api/config` devuelve solo las opciones que puede mostrar la interfaz.
+2. `POST /api/renders` valida el JSON, inicia el trabajo y responde `202
+   Accepted` con un identificador opaco. Si ya hay un render activo, responde
+   `409 Conflict`; el MVP no mantiene una cola.
+3. `GET /api/renders/:id` devuelve estado (`running`, `completed` o `failed`) y
+   progreso.
+4. `GET /api/renders/:id/file` entrega el MP4 únicamente para un trabajo
+   completado conocido por el servidor.
+
+El cliente consulta el estado periódicamente mientras el trabajo siga activo.
+Las respuestas de error usan estados HTTP adecuados y mensajes seguros, sin
+devolver comandos, rutas internas ni trazas.
+
+## Renderizado y progreso
+
+El renderizador construye dos fuentes de color `lavfi` con sus duraciones
+correspondientes. Aplica `drawtext` a cada segmento: el contador de trabajo
+parte de 25 minutos y el de descanso de 5 minutos. El contador usa `floor(t)`
+para restar segundos completos desde los timestamps de los fotogramas; al
+comenzar el segundo segmento, su timestamp vuelve a cero y muestra `BREAK` con
+el tiempo de descanso. Un filtro `concat` une ambos segmentos. El vídeo se
+codifica con H.264 (`libx264`), `yuv420p`, preset `ultrafast` y `+faststart`.
+
+La ejecución usará `spawn` con una lista de argumentos, `shell: false` y stdin
+desconectado (`-nostdin`). Las opciones FFmpeg se construirán en el servidor a
+partir de valores validados; no se aceptarán comandos, filtros, argumentos,
+nombres de salida ni rutas de archivo arbitrarias desde el navegador.
+
+FFmpeg se iniciará con `-progress pipe:1` y `-nostats`. El servidor leerá los
+pares clave-valor de progreso por `stdout`, calculará el porcentaje a partir de
+`out_time_us` (microsegundos) respecto a los 1.800 segundos esperados y
+guardará el último estado para la ruta de consulta. `progress=end` identifica
+el cierre normal del flujo de progreso; el trabajo solo se marca completado
+después de confirmar un código de salida cero. Esta estrategia se verificó con
+un MP4 corto y con la generación completa codificada con `libx264`. El progreso
+se limita a 99.9% hasta que el proceso termina correctamente. Los diagnósticos
+de FFmpeg llegan por `stderr`; se conserva una cola de hasta 8 KiB para
+diagnosticar fallos sin acumular salida ilimitada en memoria.
+
+## Validación de esta fase
+
+`node --test` ejecuta seis pruebas automáticas sin instalar dependencias. Se
+verifican validación de JSON, expresiones del contador, porcentaje y fase,
+render MP4 corto, metadatos exactos, fotogramas comparados contra las etiquetas
+esperadas, flujo de la API, descarga y errores de inicio/código de salida.
+
+El vídeo completo se validó con `ffprobe`: duración 1800 segundos, 1920x1080,
+30 FPS, H.264, formato de píxel `yuv420p` y 54.000 fotogramas. Se compararon
+fotogramas en los segundos 0, 1, 1499.966, 1500, 1650 y 1799.966 con referencias
+de texto estático; los seis coincidieron, incluyendo `WORK 00:01` en el último
+fotograma de trabajo y `BREAK 05:00` en el primer fotograma de descanso.
+
+## Configuración JSON
+
+`config/default.json` es la fuente de valores predeterminados del servidor:
+
+- dirección local y puerto del servidor;
+- duración de trabajo y descanso, fondo de color, ancho, alto y FPS;
+- opciones controladas de codificación;
+- ubicación de FFmpeg, si no se utiliza el `PATH`;
+- rutas locales de salida y registros, resueltas desde la raíz del proyecto.
+
+El cuerpo de `POST /api/renders` admite solo `workSeconds`, `breakSeconds`,
+`workColor` y `breakColor`. Los tiempos son enteros de 1 a 1500/300 segundos;
+los colores son valores `#RRGGBB`. Esto permite renders de prueba cortos sin
+permitir entradas arbitrarias de filtros o rutas. Resolución, FPS y encoder
+permanecen fijados en la configuración del servidor.
+
+El servidor leerá el archivo desde una ruta basada en la ubicación de la
+aplicación, no en el directorio actual del proceso. Validará tipos, límites y
+valores permitidos al arrancar y fallará explícitamente si la configuración es
+inválida. Los directorios de salida y registros se resolverán internamente; no
+serán valores modificables por una solicitud HTTP.
+
+## Seguridad, rutas y errores
+
+- Escuchar solo en `127.0.0.1`, no en todas las interfaces de red.
+- Servir estáticos exclusivamente desde `public/`; normalizar y comprobar las
+  rutas resueltas para impedir salir de esa carpeta.
+- La API no ofrece servicio de archivos genérico y no publica `src/`, `config/`,
+  `logs/` ni el directorio completo de salida. La descarga pasa por el
+  identificador de un trabajo completado, nunca por una ruta del cliente.
+- Validar tipo, tamaño y campos del JSON recibido. Rechazar propiedades no
+  admitidas y entradas fuera de rango.
+- En el MVP, no aceptar rutas de imágenes o audio desde el navegador. Si se
+  añaden recursos locales en otra fase, deberán restringirse a directorios
+  controlados.
+- Detectar errores de inicio de proceso, código de salida distinto de cero,
+  salida prematura y fallos de lectura. Marcar el trabajo como fallido y
+  registrar el contexto útil; no convertir un fallo en una respuesta exitosa.
+- Registrar inicio, fin y errores con fecha e identificador de trabajo. No
+  registrar contenido arbitrario del cliente ni exponer `stderr` completo en la
+  interfaz.
+- Limitar el tamaño del cuerpo HTTP y evitar almacenar en memoria toda la
+  salida de FFmpeg. Escribir el MP4 directamente en el directorio de salida
+  controlado.
+
+## Limitaciones conocidas
+
+- FFmpeg y los filtros se verificaron en Ubuntu 24.04 con FFmpeg 6.1.1; otras
+  plataformas o builds pueden diferir.
+- El renderizado de 30 minutos puede consumir CPU, espacio en disco y tiempo;
+  no se ha medido su coste.
+- Los trabajos se mantienen en memoria y se pierden al reiniciar el servidor.
+- La configuración no es editable desde la interfaz en el MVP.
+- La interfaz web, música, animaciones, lotes y miniaturas quedan fuera del MVP.

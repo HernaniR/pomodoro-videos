@@ -1,0 +1,299 @@
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const { mkdtemp, mkdir, rm } = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { loadConfig, validateConfig } = require('../src/config');
+const { buildTimerText } = require('../src/render/ffmpeg');
+const { RenderJobs } = require('../src/render/jobs');
+const { createHttpServer } = require('../src/server');
+const { validateRenderRequest, HttpError } = require('../src/validation');
+
+const silentLogger = { log() {} };
+
+function createTestConfig(root, changes = {}) {
+  const config = structuredClone(require('../config/default.json'));
+  Object.assign(config.render, {
+    width: 320,
+    height: 180,
+    fps: 10,
+    workSeconds: 4,
+    breakSeconds: 2,
+    preset: 'ultrafast',
+    crf: 18,
+  });
+  Object.assign(config, {
+    projectRoot: root,
+    outputDir: path.join(root, 'output'),
+    logsDir: path.join(root, 'logs'),
+  });
+  Object.assign(config, changes);
+  return config;
+}
+
+async function prepareConfig(config) {
+  await Promise.all([
+    mkdir(config.outputDir, { recursive: true }),
+    mkdir(config.logsDir, { recursive: true }),
+  ]);
+}
+
+async function waitForJob(jobs, id, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const job = jobs.get(id);
+    if (job.status === 'completed' || job.status === 'failed') {
+      return job;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error(`Render ${id} did not finish in ${timeoutMs}ms`);
+}
+
+function runFfmpeg(args) {
+  const result = spawnSync('ffmpeg', ['-hide_banner', '-v', 'error', ...args], {
+    encoding: null,
+    maxBuffer: 2 * 1024 * 1024,
+  });
+  assert.equal(result.status, 0, result.stderr?.toString() ?? 'FFmpeg failed');
+  return result.stdout;
+}
+
+function extractFrame(videoPath, frameNumber) {
+  return runFfmpeg([
+    '-i', videoPath,
+    '-vf', `select=eq(n\\,${frameNumber})`,
+    '-frames:v', '1',
+    '-f', 'rawvideo',
+    '-pix_fmt', 'rgb24',
+    'pipe:1',
+  ]);
+}
+
+function renderExpectedFrame({ phase, timer, color, width, height, fps }) {
+  const label = phase === 'work' ? 'WORK' : 'BREAK';
+  const labelSize = Math.round(height * 0.055);
+  const timerSize = Math.round(height * 0.12);
+  const escapedTimer = timer.replaceAll(':', '\\:');
+  const graph = [
+    `drawtext=font='DejaVu Sans':text='${label}':fontcolor=white:fontsize=${labelSize}:x=(w-text_w)/2:y=h*0.32`,
+    `drawtext=font='DejaVu Sans':text='${escapedTimer}':fontcolor=white:fontsize=${timerSize}:x=(w-text_w)/2:y=h*0.48`,
+    `scale=${width}:${height},format=rgb24`,
+  ].join(',');
+
+  return runFfmpeg([
+    '-f', 'lavfi',
+    '-i', `color=c=0x${color.slice(1)}:s=${width}x${height}:r=${fps}:d=1`,
+    '-vf', graph,
+    '-frames:v', '1',
+    '-f', 'rawvideo',
+    '-pix_fmt', 'rgb24',
+    'pipe:1',
+  ]);
+}
+
+function meanAbsoluteDifference(left, right) {
+  assert.equal(left.length, right.length);
+  let total = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    total += Math.abs(left[index] - right[index]);
+  }
+  return total / left.length;
+}
+
+test('validates duration and color overrides without accepting arbitrary FFmpeg options', async () => {
+  const config = await loadConfig();
+  const invalidDimensions = structuredClone(require('../config/default.json'));
+  invalidDimensions.render.width = 1921;
+  assert.throws(() => validateConfig(invalidDimensions), /must be even for yuv420p/);
+
+  assert.deepEqual(
+    validateRenderRequest({ workSeconds: 10, breakColor: '#aabbcc' }, config),
+    { ...config.render, workSeconds: 10, breakColor: '#AABBCC' },
+  );
+  assert.throws(
+    () => validateRenderRequest({ filter: 'movie=/etc/passwd' }, config),
+    (error) => error instanceof HttpError && error.statusCode === 400,
+  );
+  assert.throws(
+    () => validateRenderRequest({ workSeconds: 0 }, config),
+    (error) => error instanceof HttpError && error.statusCode === 400,
+  );
+});
+
+test('timer expression uses FFmpeg frame timestamps and counts down by whole seconds', () => {
+  assert.equal(
+    buildTimerText(1500),
+    '%{eif\\:floor((1500-floor(t))/60)\\:d\\:2}\\:%{eif\\:mod((1500-floor(t))\\,60)\\:d\\:2}',
+  );
+});
+
+test('progress reports the work-to-break boundary and a bounded percentage', () => {
+  const config = createTestConfig(os.tmpdir());
+  const jobs = new RenderJobs(config, silentLogger);
+  const job = {
+    id: 'test',
+    workSeconds: 4,
+    totalSeconds: 6,
+    elapsedSeconds: 0,
+    progressPercent: 0,
+    phase: 'work',
+  };
+
+  jobs.consumeProgressLine(job, 'out_time_us=3990000');
+  assert.equal(job.phase, 'work');
+  assert.equal(job.progressPercent, 66.5);
+  jobs.consumeProgressLine(job, 'out_time_us=4000000');
+  assert.equal(job.phase, 'break');
+  assert.equal(job.progressPercent, 66.7);
+  jobs.consumeProgressLine(job, 'out_time_us=7000000');
+  assert.equal(job.progressPercent, 99.9);
+});
+
+test('renders a short MP4 with exact timing, dimensions, FPS, countdown, and phase change', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-render-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = createTestConfig(root);
+  await prepareConfig(config);
+
+  const jobs = new RenderJobs(config, silentLogger);
+  const initial = jobs.start(config.render);
+  const completed = await waitForJob(jobs, initial.id);
+  assert.equal(completed.status, 'completed');
+  assert.equal(completed.progressPercent, 100);
+  assert.equal(jobs.activeJobId, null);
+
+  const videoPath = jobs.getOutputPath(initial.id);
+  const probe = spawnSync('ffprobe', [
+    '-v', 'error',
+    '-show_entries', 'format=duration:stream=codec_name,width,height,r_frame_rate,nb_frames,pix_fmt',
+    '-of', 'json',
+    videoPath,
+  ], { encoding: 'utf8' });
+  assert.equal(probe.status, 0, probe.stderr);
+  const metadata = JSON.parse(probe.stdout);
+  const video = metadata.streams[0];
+  assert.equal(video.codec_name, 'h264');
+  assert.equal(video.width, 320);
+  assert.equal(video.height, 180);
+  assert.equal(video.r_frame_rate, '10/1');
+  assert.equal(video.nb_frames, '60');
+  assert.equal(video.pix_fmt, 'yuv420p');
+  assert.ok(Math.abs(Number(metadata.format.duration) - 6) < 0.01);
+
+  const samples = [
+    { frame: 0, phase: 'work', timer: '00:04', color: config.render.workColor },
+    { frame: 10, phase: 'work', timer: '00:03', color: config.render.workColor },
+    { frame: 39, phase: 'work', timer: '00:01', color: config.render.workColor },
+    { frame: 40, phase: 'break', timer: '00:02', color: config.render.breakColor },
+    { frame: 59, phase: 'break', timer: '00:01', color: config.render.breakColor },
+  ];
+  const expectedFrames = [];
+  for (const sample of samples) {
+    const actual = extractFrame(videoPath, sample.frame);
+    const expected = renderExpectedFrame({
+      ...sample,
+      width: config.render.width,
+      height: config.render.height,
+      fps: config.render.fps,
+    });
+    expectedFrames.push(expected);
+    assert.ok(
+      meanAbsoluteDifference(actual, expected) < 4,
+      `Frame ${sample.frame} does not match ${sample.phase} ${sample.timer}`,
+    );
+  }
+  for (let index = 1; index < expectedFrames.length; index += 1) {
+    assert.notDeepEqual(expectedFrames[index - 1], expectedFrames[index]);
+  }
+});
+
+test('API validates JSON, returns progress, and serves only completed output', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-api-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = createTestConfig(root);
+  await prepareConfig(config);
+  const jobs = new RenderJobs(config, silentLogger);
+  const server = createHttpServer({ config, jobs, logger: silentLogger });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  const configResponse = await fetch(`${baseUrl}/api/config`);
+  assert.equal(configResponse.status, 200);
+  assert.equal((await configResponse.json()).width, 320);
+
+  const invalidResponse = await fetch(`${baseUrl}/api/renders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ outputPath: '/tmp/unsafe.mp4' }),
+  });
+  assert.equal(invalidResponse.status, 400);
+
+  const startResponse = await fetch(`${baseUrl}/api/renders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ workSeconds: 4, breakSeconds: 2 }),
+  });
+  assert.equal(startResponse.status, 202);
+  const started = await startResponse.json();
+  let status;
+  const deadline = Date.now() + 15000;
+  do {
+    const response = await fetch(`${baseUrl}/api/renders/${started.id}`);
+    assert.equal(response.status, 200);
+    status = await response.json();
+    assert.ok(status.progressPercent >= 0 && status.progressPercent <= 100);
+    if (status.status === 'running') {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  } while (status.status === 'running' && Date.now() < deadline);
+  assert.equal(status.status, 'completed');
+  assert.equal(status.progressPercent, 100);
+
+  const download = await fetch(`${baseUrl}${status.downloadUrl}`);
+  assert.equal(download.status, 200);
+  assert.equal(download.headers.get('content-type'), 'video/mp4');
+  assert.ok((await download.arrayBuffer()).byteLength > 0);
+
+  config.ffmpegPath = '/path/that/does/not/exist';
+  const failedStart = await fetch(`${baseUrl}/api/renders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ workSeconds: 4, breakSeconds: 2 }),
+  });
+  assert.equal(failedStart.status, 202);
+  const failedJob = await failedStart.json();
+  let failedStatus;
+  const failureDeadline = Date.now() + 5000;
+  do {
+    const failedStatusResponse = await fetch(`${baseUrl}/api/renders/${failedJob.id}`);
+    assert.equal(failedStatusResponse.status, 200);
+    failedStatus = await failedStatusResponse.json();
+    if (failedStatus.status === 'running') {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  } while (failedStatus.status === 'running' && Date.now() < failureDeadline);
+  assert.equal(failedStatus.status, 'failed');
+  assert.match(failedStatus.error, /Unable to start FFmpeg/);
+  assert.equal(jobs.activeJobId, null);
+});
+
+test('FFmpeg spawn and non-zero exit errors fail jobs and release the render slot', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-failure-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = createTestConfig(root);
+  await prepareConfig(config);
+
+  for (const ffmpegPath of ['/path/that/does/not/exist', '/bin/false']) {
+    config.ffmpegPath = ffmpegPath;
+    const jobs = new RenderJobs(config, silentLogger);
+    const started = jobs.start(config.render);
+    const failed = await waitForJob(jobs, started.id);
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.progressPercent, 0);
+    assert.equal(jobs.activeJobId, null);
+    assert.equal(jobs.getOutputPath(started.id), null);
+  }
+});
