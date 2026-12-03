@@ -9,6 +9,7 @@ const progressPercent = document.querySelector('#progress-percent');
 const downloadLink = document.querySelector('#download-link');
 const workMinutesInput = document.querySelector('#work-minutes');
 const breakMinutesInput = document.querySelector('#break-minutes');
+const cycleCountInput = document.querySelector('#cycle-count');
 const workColorInput = document.querySelector('#work-color');
 const breakColorInput = document.querySelector('#break-color');
 const backgroundSection = document.querySelector('#background-section');
@@ -326,8 +327,20 @@ async function requestJson(url, options) {
 async function loadConfig() {
   try {
     const config = await requestJson('/api/config');
-    const requiredNumbers = ['workSeconds', 'breakSeconds', 'width', 'height', 'fps'];
+    const requiredNumbers = [
+      'workSeconds',
+      'breakSeconds',
+      'width',
+      'height',
+      'fps',
+      'defaultCycleCount',
+      'maxCycleCount',
+    ];
     if (requiredNumbers.some((key) => !Number.isInteger(config[key]))
+      || config.maxCycleCount < 1
+      || config.maxCycleCount > 12
+      || config.defaultCycleCount < 1
+      || config.defaultCycleCount > config.maxCycleCount
       || typeof config.workColor !== 'string'
       || typeof config.breakColor !== 'string'
       || typeof config.defaultBackgroundId !== 'string'
@@ -386,6 +399,9 @@ async function loadConfig() {
     renderAudioTracks(config.audioTracks, config.defaultAudioTrackId);
     workMinutesInput.value = String(config.workSeconds / 60);
     breakMinutesInput.value = String(config.breakSeconds / 60);
+    cycleCountInput.min = '1';
+    cycleCountInput.max = String(config.maxCycleCount);
+    cycleCountInput.value = String(config.defaultCycleCount);
     workColorInput.value = config.workColor;
     breakColorInput.value = config.breakColor;
     timerSizeInput.min = String(config.minTimerSize);
@@ -433,7 +449,15 @@ function updateRunningStatus(job) {
   const phase = job.phase === 'break' ? 'Descanso' : 'Trabajo';
   const elapsed = Math.max(0, Math.floor(Number(job.elapsedSeconds) || 0));
   const total = Math.max(0, Math.floor(Number(job.totalSeconds) || 0));
-  setStatus(`Renderizando · ${phase} · ${elapsed} / ${total} segundos`);
+  const stage = job.stage === 'cycle'
+    ? 'Preparando el ciclo base · '
+    : job.stage === 'assembly'
+      ? 'Ensamblando ciclos · '
+      : '';
+  const cycle = Number.isInteger(job.cycleIndex) && Number.isInteger(job.cycleCount)
+    ? `Ciclo ${job.cycleIndex} de ${job.cycleCount} · `
+    : '';
+  setStatus(`Renderizando · ${stage}${cycle}${phase} · ${elapsed} / ${total} segundos`);
 }
 
 async function pollRender(jobId) {
@@ -494,6 +518,7 @@ form.addEventListener('submit', async (event) => {
   const payload = {
     workSeconds: Number(workMinutesInput.value) * 60,
     breakSeconds: Number(breakMinutesInput.value) * 60,
+    cycleCount: Number(cycleCountInput.value),
     backgroundId: backgroundOptions.querySelector('input[name="backgroundId"]:checked')?.value,
     animationLevelId: animationLevelSelect.value,
     visualStyleId: visualStyleOptions.querySelector('input[name="visualStyleId"]:checked')?.value,
@@ -516,8 +541,10 @@ form.addEventListener('submit', async (event) => {
     payload.workLabel = workLabelInput.value;
     payload.breakLabel = breakLabelInput.value;
   }
-  if (!Number.isSafeInteger(payload.workSeconds) || !Number.isSafeInteger(payload.breakSeconds)) {
-    showError('Los tiempos deben ser números enteros de minutos.');
+  if (!Number.isSafeInteger(payload.workSeconds)
+    || !Number.isSafeInteger(payload.breakSeconds)
+    || !Number.isSafeInteger(payload.cycleCount)) {
+    showError('Los tiempos y el número de ciclos deben ser enteros válidos.');
     return;
   }
 

@@ -1,8 +1,14 @@
 const { spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const { rename, stat, unlink } = require('node:fs/promises');
+const { constants: osConstants, setPriority } = require('node:os');
 const path = require('node:path');
-const { buildFfmpegArgs } = require('./ffmpeg');
+const {
+  buildCycleAssemblyArgs,
+  buildCycleSegmentArgs,
+  buildFfmpegArgs,
+} = require('./ffmpeg');
+const { DEFAULT_API_CYCLE_COUNT } = require('./cycles');
 
 const STDERR_LIMIT = 8192;
 
@@ -24,19 +30,29 @@ class RenderJobs {
     const id = randomUUID();
     const outputName = `pomodoro-${id}.mp4`;
     const temporaryPath = path.join(this.config.outputDir, `pomodoro-${id}.partial.mp4`);
+    const cyclePath = path.join(this.config.outputDir, `pomodoro-${id}.cycle.mp4`);
     const outputPath = path.join(this.config.outputDir, outputName);
-    const totalSeconds = render.workSeconds + render.breakSeconds;
+    const cycleCount = render.cycleCount ?? DEFAULT_API_CYCLE_COUNT;
+    const cycleDurationSeconds = render.workSeconds + render.breakSeconds;
+    const totalSeconds = cycleDurationSeconds * cycleCount;
     const job = {
       id,
       outputName,
       outputPath,
       temporaryPath,
+      cyclePath,
       status: 'running',
       progressPercent: 0,
       elapsedSeconds: 0,
       totalSeconds,
       workSeconds: render.workSeconds,
+      breakSeconds: render.breakSeconds,
+      cycleDurationSeconds,
+      cycleCount,
+      cycleIndex: 1,
+      render,
       phase: 'work',
+      stage: cycleCount > 1 ? 'cycle' : 'render',
       createdAt: new Date().toISOString(),
       completedAt: null,
       error: null,
@@ -52,29 +68,22 @@ class RenderJobs {
       jobId: id,
       workSeconds: render.workSeconds,
       breakSeconds: render.breakSeconds,
+      cycleCount,
+      totalSeconds,
       width: render.width,
       height: render.height,
       fps: render.fps,
     });
 
     try {
-      const child = spawn(
-        this.config.ffmpegPath,
-        buildFfmpegArgs(render, temporaryPath),
-        {
-          cwd: this.config.projectRoot,
-          shell: false,
-          stdio: ['ignore', 'pipe', 'pipe'],
-        },
-      );
-      job.process = child;
-      this.consumeProgress(job, child.stdout);
-      this.consumeDiagnostics(job, child.stderr);
-      child.once('error', (error) => this.handleSpawnError(job, error));
-      child.once('close', (code, signal) => this.handleClose(job, code, signal));
+      const args = cycleCount > 1
+        ? buildCycleSegmentArgs(render, cyclePath)
+        : buildFfmpegArgs(render, temporaryPath);
+      this.spawnStage(job, job.stage, args);
     } catch (error) {
       this.fail(job, 'Unable to start FFmpeg', error);
       void this.removeTemporary(job);
+      void this.removeCycle(job);
     }
 
     return this.snapshot(job);
@@ -93,6 +102,30 @@ class RenderJobs {
   getDownloadName(id) {
     const job = this.jobs.get(id);
     return job?.status === 'completed' ? job.outputName : null;
+  }
+
+  spawnStage(job, stage, args) {
+    job.stage = stage;
+    job.progressBuffer = '';
+    job.progressEnded = false;
+    const child = spawn(this.config.ffmpegPath, args, {
+      cwd: this.config.projectRoot,
+      shell: false,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    job.process = child;
+    try {
+      setPriority(child.pid, osConstants.priority.PRIORITY_LOW);
+    } catch (error) {
+      this.logger.log('warn', 'render_priority_lowering_failed', {
+        jobId: job.id,
+        message: error.message,
+      });
+    }
+    this.consumeProgress(job, child.stdout);
+    this.consumeDiagnostics(job, child.stderr);
+    child.once('error', (error) => this.handleSpawnError(job, error));
+    child.once('close', (code, signal) => this.handleClose(job, code, signal));
   }
 
   stopActive() {
@@ -140,13 +173,31 @@ class RenderJobs {
       return;
     }
 
-    const elapsedSeconds = Math.min(job.totalSeconds, microseconds / 1_000_000);
+    const stageDuration = job.stage === 'cycle'
+      ? job.cycleDurationSeconds
+      : job.totalSeconds;
+    const elapsedSeconds = Math.min(stageDuration, microseconds / 1_000_000);
     job.elapsedSeconds = Math.round(elapsedSeconds * 10) / 10;
-    job.phase = elapsedSeconds < job.workSeconds ? 'work' : 'break';
-    job.progressPercent = Math.min(
-      99.9,
-      Math.round((elapsedSeconds / job.totalSeconds) * 1000) / 10,
-    );
+    const elapsedInCycle = elapsedSeconds % job.cycleDurationSeconds;
+    job.phase = elapsedSeconds === job.totalSeconds
+      ? 'break'
+      : elapsedInCycle < job.workSeconds
+        ? 'work'
+        : 'break';
+    job.cycleIndex = job.stage === 'cycle'
+      ? 1
+      : Math.min(
+        job.cycleCount,
+        Math.floor(elapsedSeconds / job.cycleDurationSeconds) + 1,
+      );
+    const stageProgress = elapsedSeconds / stageDuration;
+    const progressPercent = job.stage === 'cycle'
+      ? stageProgress * (100 / job.cycleCount)
+      : job.stage === 'assembly'
+        ? (100 / job.cycleCount)
+          + stageProgress * (100 - (100 / job.cycleCount))
+        : stageProgress * 100;
+    job.progressPercent = Math.min(99.9, Math.round(progressPercent * 10) / 10);
   }
 
   consumeDiagnostics(job, stream) {
@@ -160,7 +211,6 @@ class RenderJobs {
     if (job.settled) {
       return;
     }
-    job.settled = true;
     clearTimeout(job.killTimer);
 
     try {
@@ -171,6 +221,29 @@ class RenderJobs {
         throw new Error(reason);
       }
 
+      if (job.stage === 'cycle') {
+        const cycle = await stat(job.cyclePath);
+        if (!cycle.isFile() || cycle.size === 0) {
+          throw new Error('FFmpeg produced an empty cycle segment');
+        }
+
+        this.logger.log('info', 'render_cycle_prepared', {
+          jobId: job.id,
+          outputBytes: cycle.size,
+        });
+        job.elapsedSeconds = job.cycleDurationSeconds;
+        job.phase = 'break';
+        job.cycleIndex = 1;
+        job.progressPercent = 100 / job.cycleCount;
+        this.spawnStage(
+          job,
+          'assembly',
+          buildCycleAssemblyArgs(job.render, job.cyclePath, job.temporaryPath),
+        );
+        return;
+      }
+
+      job.settled = true;
       await rename(job.temporaryPath, job.outputPath);
       const output = await stat(job.outputPath);
       if (!output.isFile() || output.size === 0) {
@@ -181,19 +254,25 @@ class RenderJobs {
       job.progressPercent = 100;
       job.elapsedSeconds = job.totalSeconds;
       job.phase = 'break';
+      job.cycleIndex = job.cycleCount;
       job.completedAt = new Date().toISOString();
       this.logger.log('info', 'render_completed', {
         jobId: job.id,
         outputBytes: output.size,
       });
+      await this.removeCycle(job);
     } catch (error) {
+      job.settled = true;
       this.fail(job, 'Render failed. Check the local log for details.', error);
       await this.removeTemporary(job);
+      await this.removeCycle(job);
       await this.removeOutput(job);
     } finally {
-      job.process = null;
-      if (this.activeJobId === job.id) {
-        this.activeJobId = null;
+      if (job.settled) {
+        job.process = null;
+        if (this.activeJobId === job.id) {
+          this.activeJobId = null;
+        }
       }
     }
   }
@@ -209,6 +288,7 @@ class RenderJobs {
       this.activeJobId = null;
     }
     void this.removeTemporary(job);
+    void this.removeCycle(job);
   }
 
   fail(job, publicMessage, error) {
@@ -239,6 +319,19 @@ class RenderJobs {
     }
   }
 
+  async removeCycle(job) {
+    try {
+      await unlink(job.cyclePath);
+    } catch (error) {
+      if (error.code !== 'ENOENT') {
+        this.logger.log('error', 'cycle_output_cleanup_failed', {
+          jobId: job.id,
+          message: error.message,
+        });
+      }
+    }
+  }
+
   async removeOutput(job) {
     try {
       await unlink(job.outputPath);
@@ -260,6 +353,9 @@ class RenderJobs {
       elapsedSeconds: job.elapsedSeconds,
       totalSeconds: job.totalSeconds,
       phase: job.phase,
+      stage: job.stage,
+      cycleIndex: job.cycleIndex,
+      cycleCount: job.cycleCount,
       createdAt: job.createdAt,
       completedAt: job.completedAt,
       error: job.error,

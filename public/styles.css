@@ -203,6 +203,10 @@ fieldset {
   gap: 16px;
 }
 
+.duration-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .field,
 .color-field {
   display: flex;

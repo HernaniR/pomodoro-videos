@@ -13,8 +13,9 @@ cuatro estilos visuales predefinidos y opciones limitadas para el contador y
 las etiquetas. No se admiten pistas
 comerciales, múltiples pistas ni fondos personalizados.
 Los avisos de fase sintéticos son opcionales y están desactivados por defecto.
-La estructura actual tiene un único cambio WORK → BREAK; no existe un cambio
-BREAK → WORK dentro del vídeo.
+Una sesión puede contener de 1 a 12 ciclos idénticos; cada uno incluye WORK y
+BREAK, también el último. Las peticiones anteriores que omiten el número de
+ciclos siguen generando una sola pareja de fases.
 
 ## Auditoría del entorno
 
@@ -120,17 +121,20 @@ para `POST /api/renders`, rechaza un `Origin` no local si se envía. El `Origin`
 se puede omitir para mantener la compatibilidad con clientes CLI.
 
 1. `GET /api/config` devuelve opciones públicas y los catálogos de fondos,
-   audio, estilos, fuentes y posiciones, sin rutas internas.
+   audio, estilos, fuentes y posiciones, además del valor inicial web de 4
+   ciclos y el máximo permitido de 12, sin rutas internas.
 2. `POST /api/renders` valida el JSON, inicia el trabajo y responde `202
    Accepted` con un identificador opaco. Si ya hay un render activo, responde
-   `409 Conflict`; el MVP no mantiene una cola. `backgroundId`, `audioTrackId`
+   `409 Conflict`; el MVP no mantiene una cola. `cycleCount` acepta enteros de
+   1 a 12, y su omisión equivale a un ciclo. `backgroundId`, `audioTrackId`
    y las opciones visuales y de aviso son opcionales: se mantienen el fondo `solid`, el
    vídeo sin audio y el estilo `classic` al omitirlos, preservando la
    compatibilidad con clientes CLI previos. El volumen es una fracción entre 0
    y 1. `phaseChimesEnabled` habilita el aviso de transición y
    `phaseChimeVolume` establece su volumen independientemente de `audioVolume`.
 3. `GET /api/renders/:id` devuelve estado (`running`, `completed` o `failed`) y
-   progreso.
+   progreso, incluida la fase, el ciclo actual y la etapa (`cycle`, `assembly`
+   o `render`).
 4. `GET /api/renders/:id/file` entrega el MP4 únicamente para un trabajo
    completado conocido por el servidor.
 
@@ -141,33 +145,38 @@ devolver comandos, rutas internas ni trazas.
 ## Renderizado y progreso
 
 Para `solid`, el renderizador conserva las dos fuentes de color `lavfi`
-originales. Para un fondo visual, usa dos entradas de imagen en bucle del
-catálogo fijo; escala con `force_original_aspect_ratio=increase` y recorta al
-tamaño configurado, sin deformar la imagen. Aplica `drawtext` a cada segmento:
-el contador de trabajo parte del tiempo configurado y el de descanso del suyo.
-El contador usa `floor(t)` para restar segundos completos desde los timestamps
-de los fotogramas; al comenzar el segundo segmento, su timestamp vuelve a cero
-y muestra `BREAK`. Un filtro `concat` une ambos segmentos. El vídeo se codifica
-con H.264 (`libx264`), `yuv420p`, preset `ultrafast` y `+faststart`.
+originales; para un fondo visual, usa dos entradas de imagen en bucle del
+catálogo fijo. Cada ciclo base se escala con
+`force_original_aspect_ratio=increase` y se recorta al tamaño configurado, sin
+deformar la imagen. El contador de trabajo parte del tiempo configurado y el de
+descanso del suyo; `floor(t)` descuenta segundos completos y reinicia al inicio
+de cada segmento. `concat` une una pareja WORK/BREAK y se codifica como H.264 (`libx264`), `yuv420p`, preset
+`ultrafast`.
+
+Para más de un ciclo, FFmpeg codifica primero una sola pareja de fases sin
+audio. Una segunda ejecución repite ese MP4 con `-stream_loop` y copia el flujo
+H.264 (`-c:v copy`) hasta completar la duración solicitada, sin volver a
+decodificar ni codificar fotogramas. El audio ambiental se recorta a la sesión
+completa y se mezcla con los tonos en esta segunda etapa; el fundido ambiental
+solo ocurre al final del último ciclo. El archivo temporal del ciclo base se
+elimina al completar o fallar el trabajo. Así se evita mantener en paralelo
+una rama de filtros y sus colas de fotogramas por cada ciclo.
 
 Cuando se elige `soft-ambience`, FFmpeg añade la pista del catálogo como entrada
-en bucle, aplica el volumen validado, recorta el audio a la duración total del
-vídeo y reinicia sus timestamps. Un `afade` lineal atenúa los últimos cinco
-segundos (o la duración completa para clips más cortos). El resultado se mapea
-como AAC estéreo a 44,1 kHz; si no se elige pista, se conserva `-an` y no se
-añade ninguna entrada de audio.
+en bucle, aplica el volumen validado, recorta el audio a la duración total y
+reinicia sus timestamps. En un ciclo, esa mezcla acompaña al render directo; en
+varios ciclos, se añade durante el ensamblado. Un `afade` lineal atenúa los
+últimos cinco segundos (o la duración completa para clips más cortos). El
+resultado se mapea como AAC estéreo a 44,1 kHz; sin pista ni avisos, se conserva
+`-an` y no se añade audio.
 
-Si `phaseChimesEnabled` está activo, la fuente `aevalsrc` de FFmpeg genera un
-tono breve sin archivos de terceros, limitado al intervalo que empieza en el
-final del bloque WORK. Una envolvente de amplitud suaviza el inicio y la salida;
-`phaseChimeVolume` controla el volumen. Así el tono coincide con el primer
-instante del bloque BREAK. Con audio ambiental, `amix` combina ambas señales
-sin modificar el volumen configurado para la pista; sin pista ambiental, el
-aviso se codifica igualmente como AAC. La fuente tiene la duración total del
-vídeo y emite silencio fuera del aviso, por lo que no se genera ningún tono al
-inicio ni al final. No hay un segundo aviso BREAK → WORK porque el render actual
-solo contiene una transición; eso requeriría una futura funcionalidad de ciclos
-múltiples.
+Si `phaseChimesEnabled` está activo, la fuente `aevalsrc` de FFmpeg genera
+tonos breves sin archivos de terceros en cada límite interno: 660 Hz para
+WORK → BREAK y 880 Hz para BREAK → WORK. Una envolvente suaviza cada tono y
+`phaseChimeVolume` controla su volumen. Con audio ambiental, `amix` combina las
+señales sin modificar el volumen configurado para la pista; sin pista
+ambiental, los avisos se codifican igualmente como AAC. No se genera un aviso
+al inicio del vídeo ni al terminar el descanso del último ciclo.
 
 El estilo `classic` conserva la composición centrada original. `soft-card`
 añade placas oscuras translúcidas detrás de los textos y `editorial` usa una
@@ -201,15 +210,20 @@ antes del fundido, de modo que sus timestamps y la duración total no cambian.
 Los perfiles y valores del filtro se definen en el servidor; el cliente solo
 envía el identificador.
 
-La ejecución usará `spawn` con una lista de argumentos, `shell: false` y stdin
-desconectado (`-nostdin`). Las opciones FFmpeg se construirán en el servidor a
-partir de valores validados; no se aceptarán comandos, filtros, argumentos,
-nombres de salida ni rutas de archivo arbitrarias desde el navegador.
+La ejecución usa `spawn` con una lista de argumentos, `shell: false` y stdin
+desconectado (`-nostdin`). FFmpeg limita a un hilo el grafo de filtros y el
+encoder, y el proceso se ejecuta con prioridad mínima para reducir la
+competencia por CPU con la interfaz y otras aplicaciones. Esto
+prioriza la capacidad de respuesta del equipo sobre la velocidad del render.
+Las opciones FFmpeg se construyen en el servidor a partir de valores validados;
+no se aceptan comandos, filtros, argumentos, nombres de salida ni rutas de
+archivo arbitrarias desde el navegador.
 
 FFmpeg se iniciará con `-progress pipe:1` y `-nostats`. El servidor leerá los
 pares clave-valor de progreso por `stdout`, calculará el porcentaje a partir de
-`out_time_us` (microsegundos) respecto a los 1.800 segundos esperados y
-guardará el último estado para la ruta de consulta. `progress=end` identifica
+`out_time_us` (microsegundos) respecto a la duración total de los ciclos y
+guardará el último estado, etapa, fase e índice de ciclo para la ruta de consulta.
+`progress=end` identifica
 el cierre normal del flujo de progreso; el trabajo solo se marca completado
 después de confirmar un código de salida cero. Esta estrategia se verificó con
 un MP4 corto y con la generación completa codificada con `libx264`. El progreso
@@ -221,7 +235,9 @@ diagnosticar fallos sin acumular salida ilimitada en memoria.
 
 `node --test` ejecuta pruebas automáticas sin instalar dependencias. Se
 verifican validación de JSON, expresiones del contador, porcentaje y fase,
-render MP4 corto para cada fondo, estilo visual y nivel de animación,
+render MP4 corto para cada fondo, ciclos repetidos con reinicio del contador y
+tonos en ambas transiciones, ciclos con fondo de imagen y audio ambiental,
+estilo visual y nivel de animación,
 movimiento, fundidos y sincronización de fase, progreso y reinicio del aro por
 fase, posiciones, fuentes, tamaño y etiquetas visibles/ocultas, salida
 silenciosa por defecto, pista ambiental AAC,
@@ -244,7 +260,8 @@ fotograma de trabajo y `BREAK 05:00` en el primer fotograma de descanso.
 - ubicación de FFmpeg, si no se utiliza el `PATH`;
 - rutas locales de salida y registros, resueltas desde la raíz del proyecto.
 
-El cuerpo de `POST /api/renders` admite solo `workSeconds`, `breakSeconds`,
+El cuerpo de `POST /api/renders` admite `cycleCount` (entero de 1 a 12,
+predeterminado 1 para API/CLI), además de `workSeconds`, `breakSeconds`,
 `workColor`, `breakColor` y el ID opcional `backgroundId` (`solid`, `forest`,
 `sunset` o `night`), `audioTrackId` (`none` o `soft-ambience`) y
 `audioVolume` (número finito de 0 a 1), `phaseChimesEnabled` (booleano) y

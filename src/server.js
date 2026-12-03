@@ -17,6 +17,10 @@ const {
   listAnimationLevels,
 } = require('./render/animations');
 const {
+  DEFAULT_WEB_CYCLE_COUNT,
+  MAX_CYCLE_COUNT,
+} = require('./render/cycles');
+const {
   DEFAULT_BREAK_LABEL,
   DEFAULT_FONT_ID,
   DEFAULT_SHOW_PHASE_LABELS,
@@ -164,6 +168,8 @@ function createHttpServer({ config, jobs, logger }) {
         sendJson(response, 200, {
           workSeconds: config.render.workSeconds,
           breakSeconds: config.render.breakSeconds,
+          defaultCycleCount: DEFAULT_WEB_CYCLE_COUNT,
+          maxCycleCount: MAX_CYCLE_COUNT,
           width: config.render.width,
           height: config.render.height,
           fps: config.render.fps,

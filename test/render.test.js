@@ -6,11 +6,22 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { loadConfig, validateConfig } = require('../src/config');
-const { buildFfmpegArgs, buildFilterGraph, buildTimerText } = require('../src/render/ffmpeg');
+const {
+  buildCycleAssemblyArgs,
+  buildCycleSegmentArgs,
+  buildFfmpegArgs,
+  buildFilterGraph,
+  buildTimerText,
+} = require('../src/render/ffmpeg');
 const {
   DEFAULT_ANIMATION_LEVEL_ID,
   listAnimationLevels,
 } = require('../src/render/animations');
+const {
+  DEFAULT_API_CYCLE_COUNT,
+  DEFAULT_WEB_CYCLE_COUNT,
+  MAX_CYCLE_COUNT,
+} = require('../src/render/cycles');
 const {
   DEFAULT_BACKGROUND_ID,
   listBackgrounds,
@@ -145,6 +156,7 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
       ...config.render,
       workSeconds: 10,
       breakColor: '#AABBCC',
+      cycleCount: DEFAULT_API_CYCLE_COUNT,
       backgroundId: DEFAULT_BACKGROUND_ID,
       audioTrackId: DEFAULT_AUDIO_TRACK_ID,
       audioVolume: DEFAULT_AUDIO_VOLUME,
@@ -161,6 +173,9 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
     },
   );
   assert.equal(validateRenderRequest({ backgroundId: 'forest' }, config).backgroundId, 'forest');
+  for (const cycleCount of [1, 4, MAX_CYCLE_COUNT]) {
+    assert.equal(validateRenderRequest({ cycleCount }, config).cycleCount, cycleCount);
+  }
   for (const { id } of listAnimationLevels()) {
     assert.equal(validateRenderRequest({ animationLevelId: id }, config).animationLevelId, id);
   }
@@ -261,6 +276,12 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
       JSON.stringify(visualOptions),
     );
   }
+  for (const cycleCount of [0, MAX_CYCLE_COUNT + 1, 1.5, '4', null]) {
+    assert.throws(
+      () => validateRenderRequest({ cycleCount }, config),
+      (error) => error instanceof HttpError && error.statusCode === 400,
+    );
+  }
   assert.throws(
     () => validateRenderRequest({ workSeconds: 0 }, config),
     (error) => error instanceof HttpError && error.statusCode === 400,
@@ -280,7 +301,11 @@ test('progress reports the work-to-break boundary and a bounded percentage', () 
   const job = {
     id: 'test',
     workSeconds: 4,
-    totalSeconds: 6,
+    breakSeconds: 2,
+    cycleDurationSeconds: 6,
+    cycleCount: 3,
+    cycleIndex: 1,
+    totalSeconds: 18,
     elapsedSeconds: 0,
     progressPercent: 0,
     phase: 'work',
@@ -288,11 +313,22 @@ test('progress reports the work-to-break boundary and a bounded percentage', () 
 
   jobs.consumeProgressLine(job, 'out_time_us=3990000');
   assert.equal(job.phase, 'work');
-  assert.equal(job.progressPercent, 66.5);
+  assert.equal(job.progressPercent, 22.2);
   jobs.consumeProgressLine(job, 'out_time_us=4000000');
   assert.equal(job.phase, 'break');
-  assert.equal(job.progressPercent, 66.7);
-  jobs.consumeProgressLine(job, 'out_time_us=7000000');
+  assert.equal(job.progressPercent, 22.2);
+  jobs.consumeProgressLine(job, 'out_time_us=6000000');
+  assert.equal(job.phase, 'work');
+  assert.equal(job.cycleIndex, 2);
+  jobs.consumeProgressLine(job, 'out_time_us=10000000');
+  assert.equal(job.phase, 'break');
+  assert.equal(job.cycleIndex, 2);
+  jobs.consumeProgressLine(job, 'out_time_us=12000000');
+  assert.equal(job.phase, 'work');
+  assert.equal(job.cycleIndex, 3);
+  jobs.consumeProgressLine(job, 'out_time_us=18000000');
+  assert.equal(job.phase, 'break');
+  assert.equal(job.cycleIndex, 3);
   assert.equal(job.progressPercent, 99.9);
 });
 
@@ -377,7 +413,12 @@ test('HTTP server restricts Host and Origin while allowing local and CLI clients
   assert.equal(selectedPhaseChimes.status, 202);
   const cliRequest = await renderRequest();
   assert.equal(cliRequest.status, 202);
-  assert.equal(startedRenders.length, 6);
+  const selectedCycles = await renderRequest(
+    { Origin: baseUrl },
+    { workSeconds: 4, breakSeconds: 2, cycleCount: 3 },
+  );
+  assert.equal(selectedCycles.status, 202);
+  assert.equal(startedRenders.length, 7);
   assert.equal(startedRenders[0].backgroundId, DEFAULT_BACKGROUND_ID);
   assert.equal(startedRenders[0].audioTrackId, DEFAULT_AUDIO_TRACK_ID);
   assert.equal(startedRenders[1].backgroundId, 'forest');
@@ -393,6 +434,8 @@ test('HTTP server restricts Host and Origin while allowing local and CLI clients
   assert.equal(startedRenders[5].phaseChimesEnabled, DEFAULT_PHASE_CHIMES_ENABLED);
   assert.equal(startedRenders[5].phaseChimeVolume, DEFAULT_PHASE_CHIME_VOLUME);
   assert.equal(startedRenders[5].visualStyleId, DEFAULT_VISUAL_STYLE_ID);
+  assert.equal(startedRenders[5].cycleCount, DEFAULT_API_CYCLE_COUNT);
+  assert.equal(startedRenders[6].cycleCount, 3);
 });
 
 test('serves public assets with MIME types and rejects private or traversed paths', async (t) => {
@@ -490,6 +533,205 @@ test('renders a short MP4 with exact timing, dimensions, FPS, countdown, and pha
   for (let index = 1; index < expectedFrames.length; index += 1) {
     assert.notDeepEqual(expectedFrames[index - 1], expectedFrames[index]);
   }
+});
+
+test('renders repeated cycles with reset timers and chimes at both transitions', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-cycles-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = createTestConfig(root);
+  await prepareConfig(config);
+  const jobs = new RenderJobs(config, silentLogger);
+  const render = {
+    ...config.render,
+    cycleCount: 3,
+    phaseChimesEnabled: true,
+    phaseChimeVolume: 0.5,
+  };
+  const started = jobs.start(render);
+  const completed = await waitForJob(jobs, started.id);
+  assert.equal(completed.status, 'completed', completed.error);
+  assert.equal(completed.totalSeconds, 18);
+  assert.equal(completed.cycleIndex, 3);
+  assert.equal(completed.cycleCount, 3);
+
+  const videoPath = jobs.getOutputPath(started.id);
+  const probe = spawnSync('ffprobe', [
+    '-v', 'error',
+    '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,r_frame_rate,nb_frames,duration',
+    '-of', 'json',
+    videoPath,
+  ], { encoding: 'utf8' });
+  assert.equal(probe.status, 0, probe.stderr);
+  const metadata = JSON.parse(probe.stdout);
+  assert.equal(metadata.streams.length, 2);
+  const video = metadata.streams.find((stream) => stream.codec_type === 'video');
+  const audio = metadata.streams.find((stream) => stream.codec_type === 'audio');
+  assert.equal(video.codec_name, 'h264');
+  assert.equal(video.width, config.render.width);
+  assert.equal(video.height, config.render.height);
+  assert.equal(video.r_frame_rate, '10/1');
+  assert.equal(video.nb_frames, '180');
+  assert.equal(audio.codec_name, 'aac');
+  assert.ok(Math.abs(Number(metadata.format.duration) - 18) < 0.01);
+  assert.ok(Math.abs(Number(audio.duration) - 18) < 0.1);
+
+  const samples = [
+    { frame: 0, phase: 'work', timer: '00:04', color: config.render.workColor },
+    { frame: 39, phase: 'work', timer: '00:01', color: config.render.workColor },
+    { frame: 40, phase: 'break', timer: '00:02', color: config.render.breakColor },
+    { frame: 59, phase: 'break', timer: '00:01', color: config.render.breakColor },
+    { frame: 60, phase: 'work', timer: '00:04', color: config.render.workColor },
+    { frame: 100, phase: 'break', timer: '00:02', color: config.render.breakColor },
+    { frame: 120, phase: 'work', timer: '00:04', color: config.render.workColor },
+    { frame: 160, phase: 'break', timer: '00:02', color: config.render.breakColor },
+    { frame: 179, phase: 'break', timer: '00:01', color: config.render.breakColor },
+  ];
+  for (const sample of samples) {
+    const actual = extractFrame(videoPath, sample.frame);
+    const expected = renderExpectedFrame({
+      ...sample,
+      width: config.render.width,
+      height: config.render.height,
+      fps: config.render.fps,
+    });
+    assert.ok(
+      meanAbsoluteDifference(actual, expected) < 4,
+      `Frame ${sample.frame} does not match ${sample.phase} ${sample.timer}`,
+    );
+  }
+
+  const segmentArgs = buildCycleSegmentArgs(
+    render,
+    path.join(root, 'cycles-segment.mp4'),
+  );
+  assert.deepEqual(
+    segmentArgs.slice(
+      segmentArgs.indexOf('-filter_complex_threads'),
+      segmentArgs.indexOf('-filter_complex_threads') + 2,
+    ),
+    ['-filter_complex_threads', '1'],
+  );
+  assert.deepEqual(
+    segmentArgs.slice(segmentArgs.indexOf('-threads'), segmentArgs.indexOf('-threads') + 2),
+    ['-threads', '1'],
+  );
+  const segmentGraph = segmentArgs[segmentArgs.indexOf('-filter_complex') + 1];
+  assert.match(segmentGraph, /concat=n=2:v=1:a=0/);
+  assert.doesNotMatch(segmentGraph, /\bsplit=/);
+  const assemblyArgs = buildCycleAssemblyArgs(
+    render,
+    path.join(root, 'cycles-segment.mp4'),
+    path.join(root, 'cycles-final.mp4'),
+  );
+  const audioGraph = assemblyArgs[assemblyArgs.indexOf('-filter_complex') + 1];
+  assert.match(audioGraph, /between\(t\\,4\\,4\.75\)/);
+  assert.match(audioGraph, /between\(t\\,6\\,6\.75\)/);
+  assert.match(audioGraph, /between\(t\\,10\\,10\.75\)/);
+  assert.match(audioGraph, /between\(t\\,12\\,12\.75\)/);
+  assert.match(audioGraph, /sin\(2\*PI\*660/);
+  assert.match(audioGraph, /sin\(2\*PI\*880/);
+  assert.ok(assemblyArgs.includes('-c:v'));
+  assert.ok(assemblyArgs.includes('copy'));
+  assert.ok(assemblyArgs.includes('-stream_loop'));
+  assert.ok(assemblyArgs.includes(String(completed.totalSeconds)));
+
+  const extractAudio = (startSeconds, durationSeconds) => runFfmpeg([
+    '-i', videoPath,
+    '-ss', String(startSeconds),
+    '-t', String(durationSeconds),
+    '-map', '0:a:0',
+    '-f', 's16le',
+    '-acodec', 'pcm_s16le',
+    '-ac', '2',
+    '-ar', '44100',
+    'pipe:1',
+  ]);
+  const maximumSample = (samplesBuffer) => {
+    let maximum = 0;
+    for (let offset = 0; offset < samplesBuffer.length; offset += 2) {
+      maximum = Math.max(maximum, Math.abs(samplesBuffer.readInt16LE(offset)));
+    }
+    return maximum;
+  };
+  assert.equal(maximumSample(extractAudio(0.5, 0.2)), 0);
+  for (const transitionSeconds of [4, 6, 10, 12, 16]) {
+    assert.ok(
+      maximumSample(extractAudio(transitionSeconds + 0.05, 0.2)) > 100,
+      `Expected a chime at ${transitionSeconds} seconds`,
+    );
+  }
+  assert.equal(maximumSample(extractAudio(17.1, 0.2)), 0);
+});
+
+test('renders repeated image-background cycles with ambient audio and chimes', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-cycle-media-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = createTestConfig(root);
+  await prepareConfig(config);
+  const jobs = new RenderJobs(config, silentLogger);
+  const started = jobs.start({
+    ...config.render,
+    cycleCount: 2,
+    backgroundId: 'forest',
+    audioTrackId: 'soft-ambience',
+    phaseChimesEnabled: true,
+  });
+  const completed = await waitForJob(jobs, started.id);
+  assert.equal(completed.status, 'completed', completed.error);
+
+  const probe = spawnSync('ffprobe', [
+    '-v', 'error',
+    '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,duration',
+    '-of', 'json',
+    jobs.getOutputPath(started.id),
+  ], { encoding: 'utf8' });
+  assert.equal(probe.status, 0, probe.stderr);
+  const metadata = JSON.parse(probe.stdout);
+  assert.equal(metadata.streams.length, 2);
+  const video = metadata.streams.find((stream) => stream.codec_type === 'video');
+  const audio = metadata.streams.find((stream) => stream.codec_type === 'audio');
+  assert.equal(video.codec_name, 'h264');
+  assert.equal(video.width, config.render.width);
+  assert.equal(video.height, config.render.height);
+  assert.equal(audio.codec_name, 'aac');
+  assert.ok(Math.abs(Number(metadata.format.duration) - 12) < 0.01);
+  assert.ok(Math.abs(Number(audio.duration) - 12) < 0.1);
+});
+
+test('assembles repeated cycles without adding an audio stream by default', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-cycle-silent-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = createTestConfig(root);
+  await prepareConfig(config);
+  const jobs = new RenderJobs(config, silentLogger);
+  const started = jobs.start({
+    ...config.render,
+    cycleCount: MAX_CYCLE_COUNT,
+    visualStyleId: 'focus-ring',
+  });
+  const completed = await waitForJob(jobs, started.id);
+  assert.equal(completed.status, 'completed', completed.error);
+
+  const probe = spawnSync('ffprobe', [
+    '-v', 'error',
+    '-show_entries', 'format=duration:stream=codec_type,codec_name,nb_frames',
+    '-of', 'json',
+    jobs.getOutputPath(started.id),
+  ], { encoding: 'utf8' });
+  assert.equal(probe.status, 0, probe.stderr);
+  const metadata = JSON.parse(probe.stdout);
+  assert.equal(metadata.streams.length, 1);
+  assert.equal(metadata.streams[0].codec_type, 'video');
+  assert.equal(metadata.streams[0].codec_name, 'h264');
+  assert.equal(metadata.streams[0].nb_frames, String(60 * MAX_CYCLE_COUNT));
+  assert.ok(
+    Math.abs(Number(metadata.format.duration) - 6 * MAX_CYCLE_COUNT) < 0.01,
+  );
+  assert.deepEqual(
+    extractFrame(jobs.getOutputPath(started.id), 0),
+    extractFrame(jobs.getOutputPath(started.id), 60),
+    'the second cycle should repeat the completed base-cycle video',
+  );
 });
 
 test('renders every pre-defined image background at the configured aspect ratio', async (t) => {
@@ -908,6 +1150,8 @@ test('API validates JSON, returns progress, and serves only completed output', a
   assert.equal(configResponse.status, 200);
   const publicConfig = await configResponse.json();
   assert.equal(publicConfig.width, 320);
+  assert.equal(publicConfig.defaultCycleCount, DEFAULT_WEB_CYCLE_COUNT);
+  assert.equal(publicConfig.maxCycleCount, MAX_CYCLE_COUNT);
   assert.equal(publicConfig.defaultBackgroundId, DEFAULT_BACKGROUND_ID);
   assert.deepEqual(
     publicConfig.backgrounds.map(({ id }) => id),
@@ -1004,6 +1248,15 @@ test('API validates JSON, returns progress, and serves only completed output', a
     assert.equal(invalidVisualResponse.status, 400);
   }
 
+  for (const cycleCount of [0, MAX_CYCLE_COUNT + 1, 2.5]) {
+    const invalidCycleResponse = await fetch(`${baseUrl}/api/renders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cycleCount }),
+    });
+    assert.equal(invalidCycleResponse.status, 400);
+  }
+
   const startResponse = await fetch(`${baseUrl}/api/renders`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: baseUrl },
@@ -1011,6 +1264,8 @@ test('API validates JSON, returns progress, and serves only completed output', a
   });
   assert.equal(startResponse.status, 202);
   const started = await startResponse.json();
+  assert.equal(started.cycleCount, DEFAULT_API_CYCLE_COUNT);
+  assert.equal(started.cycleIndex, 1);
   let status;
   const deadline = Date.now() + 15000;
   do {
@@ -1024,6 +1279,7 @@ test('API validates JSON, returns progress, and serves only completed output', a
   } while (status.status === 'running' && Date.now() < deadline);
   assert.equal(status.status, 'completed');
   assert.equal(status.progressPercent, 100);
+  assert.equal(status.cycleIndex, 1);
 
   const download = await fetch(`${baseUrl}${status.downloadUrl}`);
   assert.equal(download.status, 200);

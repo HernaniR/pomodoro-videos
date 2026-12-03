@@ -24,6 +24,10 @@ const {
   isTimerPosition,
   isVisualStyleId,
 } = require('./render/visuals');
+const {
+  DEFAULT_API_CYCLE_COUNT,
+  MAX_CYCLE_COUNT,
+} = require('./render/cycles');
 
 const PHASE_LABEL_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} _-]{0,15}$/u;
 
@@ -42,6 +46,7 @@ function validateRenderRequest(value, config) {
   const allowedKeys = new Set([
     'workSeconds',
     'breakSeconds',
+    'cycleCount',
     'workColor',
     'breakColor',
     'backgroundId',
@@ -76,6 +81,14 @@ function validateRenderRequest(value, config) {
       render[key] = value[key];
     }
   }
+
+  const cycleCount = Object.hasOwn(value, 'cycleCount')
+    ? value.cycleCount
+    : DEFAULT_API_CYCLE_COUNT;
+  if (!Number.isInteger(cycleCount) || cycleCount < 1 || cycleCount > MAX_CYCLE_COUNT) {
+    throw new HttpError(400, `Invalid cycleCount; expected an integer from 1 to ${MAX_CYCLE_COUNT}`);
+  }
+  render.cycleCount = cycleCount;
 
   for (const key of ['workColor', 'breakColor']) {
     if (Object.hasOwn(value, key)) {

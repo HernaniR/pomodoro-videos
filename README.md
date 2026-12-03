@@ -4,8 +4,8 @@ Generador local de vídeos Pomodoro para YouTube. El motor produce un MP4 H.264
 con bloques de trabajo y descanso, contador regresivo y fondos visuales
 predefinidos, además del fondo sólido configurable original. Se puede añadir
 una pista ambiental AAC opcional; por defecto, el vídeo sigue siendo silencioso.
-También se puede activar un aviso sintético al pasar de trabajo a descanso,
-con volumen independiente de la pista ambiental; viene desactivado.
+Los avisos sintéticos diferenciados entre fases son opcionales, con volumen
+independiente de la pista ambiental, y vienen desactivados.
 El estilo visual puede elegirse entre Clásico, Tarjeta suave, Editorial y
 Anillo de enfoque; el contador, la tipografía, las etiquetas de fase y el nivel
 de animación se pueden personalizar.
@@ -67,6 +67,12 @@ actual. Al terminar, el MP4 queda en `output/pomodoro-<id>.mp4`. El render
 predeterminado es 1920x1080, 30 FPS, H.264, trabajo 25:00 y descanso 05:00.
 Detén el servidor con `Ctrl+C`.
 
+El render utiliza un hilo para el filtro y otro para la codificación, y se
+ejecuta con prioridad inferior a las aplicaciones interactivas para que el
+equipo siga respondiendo. Esto puede alargar la generación. Con cuatro ciclos
+predeterminados, el vídeo dura dos horas (4 × 25 min de trabajo y 5 min de
+descanso).
+
 Se pueden ajustar las duraciones o los colores con un archivo JSON local. El
 fondo visual y la pista ambiental se seleccionan con IDs permitidos. Si se
 omite `backgroundId`, se mantiene el fondo sólido original; si se omite
@@ -76,6 +82,7 @@ omite `backgroundId`, se mantiene el fondo sólido original; si se omite
 {
   "workSeconds": 10,
   "breakSeconds": 5,
+  "cycleCount": 4,
   "workColor": "#263238",
   "breakColor": "#37474F",
   "backgroundId": "forest",
@@ -111,11 +118,17 @@ predeterminado para conservar el comportamiento actual. Los estilos son
 `timerSize` es un porcentaje entre 70 y 150. Las etiquetas admiten de 1 a 16 letras,
 números, espacios, guiones o guiones bajos. El volumen de audio es un número
 entre `0` y `1`. No se aceptan rutas de imagen o audio ni filtros FFmpeg.
-`phaseChimesEnabled` activa un aviso breve al comenzar el descanso y está
+`phaseChimesEnabled` activa avisos breves al cambiar de fase y está
 desactivado por defecto; `phaseChimeVolume` ajusta su volumen de `0` a `1`,
-independientemente de `audioVolume`. El aviso se genera con FFmpeg, se mezcla
-con la pista ambiental si está seleccionada y funciona también sin audio
-ambiental. No suena al inicio ni al final del vídeo.
+independientemente de `audioVolume`. Los tonos se generan con FFmpeg, se mezclan
+con la pista ambiental si está seleccionada y funcionan también sin audio
+ambiental. No hay avisos al inicio ni al final del vídeo.
+
+`cycleCount` es un entero de 1 a 12. Cada ciclo contiene un bloque de trabajo
+seguido por uno de descanso, con las mismas duraciones en cada ciclo; también
+se incluye el descanso del último ciclo. La interfaz web propone 4 ciclos. La
+API y el CLI conservan la compatibilidad anterior: si se omite `cycleCount`,
+generan un ciclo.
 
 El estilo `focus-ring` (Anillo de enfoque) usa una composición azul noche con
 un aro cuyo arco de progreso se vacía durante cada cuenta atrás y vuelve a
@@ -136,9 +149,11 @@ permanecen estáticos, pero conservan el fundido. Si no se envía
 - `POST /api/renders`: inicia un trabajo y devuelve `202` con su identificador.
   Acepta un JSON opcional con las duraciones, colores y un `backgroundId`
   permitido, además de `animationLevelId`, otras opciones visuales,
-  `audioTrackId`, `audioVolume`, `phaseChimesEnabled` y `phaseChimeVolume`.
+  `audioTrackId`, `audioVolume`, `phaseChimesEnabled`, `phaseChimeVolume` y
+  `cycleCount` (entero de 1 a 12).
   Omitir las nuevas opciones mantiene los valores predeterminados y la
-  compatibilidad con clientes CLI anteriores.
+  compatibilidad con clientes CLI anteriores; `cycleCount` omitido equivale a
+  un ciclo.
 - `GET /api/renders/<id>`: consulta estado, progreso y enlace de descarga.
 - `GET /api/renders/<id>/file`: descarga el MP4 si el trabajo terminó.
 
@@ -175,10 +190,10 @@ estilos visuales, vaciado y reinicio del aro de progreso, posiciones, fuentes,
 etiquetas, salida silenciosa, audio ambiental, sincronización del aviso de fase,
 AAC, API y errores de FFmpeg.
 
-El render actual contiene un único bloque de trabajo seguido de un descanso;
-por tanto, solo tiene una transición interna y admite el aviso WORK → BREAK.
-Un aviso BREAK → WORK requeriría añadir ciclos al vídeo, fuera del alcance
-actual.
+Los ciclos repiten el mismo bloque de trabajo y descanso. Si los avisos están
+activados, WORK → BREAK y BREAK → WORK usan tonos diferenciados en las
+transiciones internas; no hay aviso al inicio ni al terminar el descanso del
+último ciclo.
 
 ## Archivos de ejecución
 

@@ -42,8 +42,16 @@ async function main() {
     }
 
     if (status.progressPercent !== lastProgress) {
+      const cycle = Number.isInteger(status.cycleIndex) && Number.isInteger(status.cycleCount)
+        ? `CYCLE ${status.cycleIndex}/${status.cycleCount} | `
+        : '';
+      const stage = status.stage === 'cycle'
+        ? 'PREPARING BASE CYCLE | '
+        : status.stage === 'assembly'
+          ? 'ASSEMBLING CYCLES | '
+          : '';
       process.stdout.write(
-        `\r${status.progressPercent.toFixed(1)}% | ${status.phase.toUpperCase()} | ${status.elapsedSeconds}s / ${status.totalSeconds}s`,
+        `\r${status.progressPercent.toFixed(1)}% | ${stage}${cycle}${status.phase.toUpperCase()} | ${status.elapsedSeconds}s / ${status.totalSeconds}s`,
       );
       lastProgress = status.progressPercent;
     }

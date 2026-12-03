@@ -11,6 +11,7 @@ const {
   getAnimationLevel,
   isAnimationLevelId,
 } = require('./animations');
+const { DEFAULT_API_CYCLE_COUNT } = require('./cycles');
 const {
   DEFAULT_BREAK_LABEL,
   DEFAULT_FONT_ID,
@@ -256,15 +257,15 @@ function buildDrawtext(options) {
   return [scaleFilters, ...textFilters, transitionFilter, outputFilters].filter(Boolean).join(',');
 }
 
-function buildPhaseGraph(inputIndex, outputName, options) {
+function buildPhaseGraph(inputLabel, outputName, options) {
   const parts = getDrawtextParts(options, true);
   const visualStyle = getVisualStyle(options.visualStyleId ?? DEFAULT_VISUAL_STYLE_ID);
   if (visualStyle.layout === 'progress-ring') {
-    return buildProgressRingPhaseGraph(inputIndex, outputName, options, parts.transitionFilter);
+    return buildProgressRingPhaseGraph(inputLabel, outputName, options, parts.transitionFilter);
   }
 
   if (!parts.cardOverlay) {
-    return [`[${inputIndex}:v]${[
+    return [`[${inputLabel}]${[
       parts.scaleFilters,
       ...parts.textFilters,
       parts.transitionFilter,
@@ -276,7 +277,7 @@ function buildPhaseGraph(inputIndex, outputName, options) {
   const cardsName = `${outputName}cards`;
   const overlayName = `${outputName}overlay`;
   return [
-    `[${inputIndex}:v]${parts.scaleFilters || 'null'}[${baseName}]`,
+    `[${inputLabel}]${parts.scaleFilters || 'null'}[${baseName}]`,
     `color=c=black@0:s=${parts.cardOverlay.width}x${parts.cardOverlay.height}:r=${options.fps}:d=${options.durationSeconds},format=rgba,geq=r=0:g=0:b=0:a='${parts.cardOverlay.alpha}'[${cardsName}]`,
     `[${baseName}][${cardsName}]overlay=x=(main_w-overlay_w)/2:y=${parts.cardOverlay.top}:shortest=1:format=auto[${overlayName}]`,
     `[${overlayName}]${[
@@ -296,7 +297,7 @@ function formatSessionDuration(seconds) {
   return `${minutes}:${remainder}`;
 }
 
-function buildProgressRingPhaseGraph(inputIndex, outputName, options, transitionFilter) {
+function buildProgressRingPhaseGraph(inputLabel, outputName, options, transitionFilter) {
   const {
     phase,
     durationSeconds,
@@ -396,7 +397,7 @@ function buildProgressRingPhaseGraph(inputIndex, outputName, options, transition
   );
 
   return [
-    `[${inputIndex}:v]format=rgba[${baseName}]`,
+    `[${inputLabel}]format=rgba[${baseName}]`,
     `color=c=black@0:s=${ringSourceSize}x${ringSourceSize}:r=${ringFps}:d=${durationSeconds},format=rgba,geq=r='${ringRed}':g='${ringGreen}':b='${ringBlue}':a='${ringAlpha}',scale=${ringSize}:${ringSize}:flags=lanczos[${ringName}]`,
     `[${baseName}][${ringName}]overlay=x=${ringX}:y=${ringY}:eof_action=repeat:shortest=1:format=auto[${sceneName}]`,
     `[${sceneName}]${[
@@ -407,59 +408,29 @@ function buildProgressRingPhaseGraph(inputIndex, outputName, options, transition
   ];
 }
 
-function buildFilterGraph(render) {
-  const backgroundId = render.backgroundId ?? DEFAULT_BACKGROUND_ID;
-  if (!isBackgroundId(backgroundId)) {
-    throw new Error(`Unsupported background ID: ${backgroundId}`);
+function buildPhaseChimeExpression(workSeconds, breakSeconds, cycleCount) {
+  const cycleDuration = workSeconds + breakSeconds;
+  const chimeDurationSeconds = 0.75;
+  const makeTone = (frequency, startSeconds) => {
+    const endSeconds = startSeconds + chimeDurationSeconds;
+    const transitionOffset = `(t-${startSeconds})`;
+    const amplitude = `0.18*sin(2*PI*${frequency}*${transitionOffset})*exp(-5*${transitionOffset})*min(1\\,(${endSeconds}-t)/0.25)`;
+    return `if(between(t\\,${startSeconds}\\,${endSeconds})\\,${amplitude}\\,0)`;
+  };
+  const expressions = [];
+  for (let cycle = 0; cycle < cycleCount; cycle += 1) {
+    expressions.push(makeTone(660, cycle * cycleDuration + workSeconds));
+    if (cycle < cycleCount - 1) {
+      expressions.push(makeTone(880, (cycle + 1) * cycleDuration));
+    }
   }
-  const animationLevelId = render.animationLevelId ?? DEFAULT_ANIMATION_LEVEL_ID;
-  if (!isAnimationLevelId(animationLevelId)) {
-    throw new Error(`Unsupported animation level ID: ${animationLevelId}`);
-  }
-  const visualStyle = getVisualStyle(render.visualStyleId ?? DEFAULT_VISUAL_STYLE_ID);
-  const imageBackground = visualStyle?.layout !== 'progress-ring'
-    && resolveBackgroundPath(backgroundId) !== null;
+  return expressions.join('+');
+}
 
-  const graph = [
-    ...buildPhaseGraph(0, 'work', {
-      phase: 'work',
-      durationSeconds: render.workSeconds,
-      workSeconds: render.workSeconds,
-      breakSeconds: render.breakSeconds,
-      width: render.width,
-      height: render.height,
-      fps: render.fps,
-      imageBackground,
-      animationLevelId,
-      visualStyleId: render.visualStyleId,
-      timerSize: render.timerSize,
-      timerPosition: render.timerPosition,
-      fontId: render.fontId,
-      showPhaseLabels: render.showPhaseLabels,
-      workLabel: render.workLabel,
-      breakLabel: render.breakLabel,
-    }),
-    ...buildPhaseGraph(1, 'break', {
-      phase: 'break',
-      durationSeconds: render.breakSeconds,
-      workSeconds: render.workSeconds,
-      breakSeconds: render.breakSeconds,
-      width: render.width,
-      height: render.height,
-      fps: render.fps,
-      imageBackground,
-      animationLevelId,
-      visualStyleId: render.visualStyleId,
-      timerSize: render.timerSize,
-      timerPosition: render.timerPosition,
-      fontId: render.fontId,
-      showPhaseLabels: render.showPhaseLabels,
-      workLabel: render.workLabel,
-      breakLabel: render.breakLabel,
-    }),
-    '[work][break]concat=n=2:v=1:a=0[outv]',
-  ];
-
+function buildAudioFilterGraph(render, audioInputIndex = 2) {
+  const cycleCount = render.cycleCount ?? DEFAULT_API_CYCLE_COUNT;
+  const totalSeconds = (render.workSeconds + render.breakSeconds) * cycleCount;
+  const graph = [];
   const audioTrackId = render.audioTrackId ?? DEFAULT_AUDIO_TRACK_ID;
   const audioPath = resolveAudioTrackPath(audioTrackId);
   const phaseChimesEnabled = render.phaseChimesEnabled ?? DEFAULT_PHASE_CHIMES_ENABLED;
@@ -472,7 +443,6 @@ function buildFilterGraph(render) {
     throw new Error('Invalid phase chime volume');
   }
 
-  const totalSeconds = render.workSeconds + render.breakSeconds;
   if (audioPath) {
     const audioVolume = render.audioVolume ?? DEFAULT_AUDIO_VOLUME;
     if (typeof audioVolume !== 'number' || !Number.isFinite(audioVolume)
@@ -484,16 +454,16 @@ function buildFilterGraph(render) {
     const fadeStart = totalSeconds - fadeDuration;
     const outputLabel = phaseChimesEnabled ? 'ambience' : 'outa';
     graph.push(
-      `[2:a]atrim=duration=${totalSeconds},asetpts=PTS-STARTPTS,volume=${audioVolume},afade=t=out:st=${fadeStart}:d=${fadeDuration}[${outputLabel}]`,
+      `[${audioInputIndex}:a]atrim=duration=${totalSeconds},asetpts=PTS-STARTPTS,volume=${audioVolume},afade=t=out:st=${fadeStart}:d=${fadeDuration}[${outputLabel}]`,
     );
   }
 
   if (phaseChimesEnabled) {
-    const chimeDurationSeconds = 0.75;
-    const chimeEndSeconds = render.workSeconds + chimeDurationSeconds;
-    const transitionOffset = `(t-${render.workSeconds})`;
-    const chimeAmplitude = `0.18*sin(2*PI*660*${transitionOffset})*exp(-5*${transitionOffset})*min(1\\,(${chimeEndSeconds}-t)/0.25)`;
-    const chimeExpression = `if(between(t\\,${render.workSeconds}\\,${chimeEndSeconds})\\,${chimeAmplitude}\\,0)`;
+    const chimeExpression = buildPhaseChimeExpression(
+      render.workSeconds,
+      render.breakSeconds,
+      cycleCount,
+    );
     graph.push(
       `aevalsrc=${chimeExpression}|${chimeExpression}:s=44100:d=${totalSeconds},volume=${phaseChimeVolume}[phasechime]`,
     );
@@ -510,8 +480,67 @@ function buildFilterGraph(render) {
   return graph.join(';');
 }
 
+function buildFilterGraph(render) {
+  const backgroundId = render.backgroundId ?? DEFAULT_BACKGROUND_ID;
+  if (!isBackgroundId(backgroundId)) {
+    throw new Error(`Unsupported background ID: ${backgroundId}`);
+  }
+  const animationLevelId = render.animationLevelId ?? DEFAULT_ANIMATION_LEVEL_ID;
+  if (!isAnimationLevelId(animationLevelId)) {
+    throw new Error(`Unsupported animation level ID: ${animationLevelId}`);
+  }
+  const visualStyle = getVisualStyle(render.visualStyleId ?? DEFAULT_VISUAL_STYLE_ID);
+  const imageBackground = visualStyle?.layout !== 'progress-ring'
+    && resolveBackgroundPath(backgroundId) !== null;
+  if ((render.cycleCount ?? DEFAULT_API_CYCLE_COUNT) !== 1) {
+    throw new Error('Multi-cycle renders require cycle assembly');
+  }
+
+  const phaseOptions = {
+    workSeconds: render.workSeconds,
+    breakSeconds: render.breakSeconds,
+    width: render.width,
+    height: render.height,
+    fps: render.fps,
+    imageBackground,
+    animationLevelId,
+    visualStyleId: render.visualStyleId,
+    timerSize: render.timerSize,
+    timerPosition: render.timerPosition,
+    fontId: render.fontId,
+    showPhaseLabels: render.showPhaseLabels,
+    workLabel: render.workLabel,
+    breakLabel: render.breakLabel,
+  };
+  const graph = [
+    ...buildPhaseGraph('0:v', 'work', {
+      ...phaseOptions,
+      phase: 'work',
+      durationSeconds: render.workSeconds,
+    }),
+    ...buildPhaseGraph('1:v', 'break', {
+      ...phaseOptions,
+      phase: 'break',
+      durationSeconds: render.breakSeconds,
+    }),
+    '[work][break]concat=n=2:v=1:a=0[outv]',
+  ];
+  const audioGraph = buildAudioFilterGraph({
+    ...render,
+    cycleCount: DEFAULT_API_CYCLE_COUNT,
+  });
+  if (audioGraph) {
+    graph.push(audioGraph);
+  }
+  return graph.join(';');
+}
+
 function buildFfmpegArgs(render, temporaryPath) {
-  const totalSeconds = render.workSeconds + render.breakSeconds;
+  const cycleCount = render.cycleCount ?? DEFAULT_API_CYCLE_COUNT;
+  if (cycleCount !== 1) {
+    throw new Error('Multi-cycle renders require cycle assembly');
+  }
+  const totalSeconds = (render.workSeconds + render.breakSeconds) * cycleCount;
   const graph = buildFilterGraph(render);
   const visualStyle = getVisualStyle(render.visualStyleId ?? DEFAULT_VISUAL_STYLE_ID);
   const progressRingLayout = visualStyle.layout === 'progress-ring';
@@ -547,10 +576,12 @@ function buildFfmpegArgs(render, temporaryPath) {
     '-nostdin',
     '-y',
     '-v', 'error',
+    '-filter_complex_threads', '1',
     ...inputs,
     '-filter_complex', graph,
     '-map', '[outv]',
     ...(hasAudioOutput ? ['-map', '[outa]'] : ['-an']),
+    '-threads', '1',
     '-c:v', 'libx264',
     '-preset', render.preset,
     '-crf', String(render.crf),
@@ -568,4 +599,62 @@ function buildFfmpegArgs(render, temporaryPath) {
   ];
 }
 
-module.exports = { buildDrawtext, buildFfmpegArgs, buildFilterGraph, buildTimerText };
+function buildCycleSegmentArgs(render, cyclePath) {
+  return buildFfmpegArgs({
+    ...render,
+    cycleCount: DEFAULT_API_CYCLE_COUNT,
+    audioTrackId: 'none',
+    phaseChimesEnabled: false,
+  }, cyclePath);
+}
+
+function buildCycleAssemblyArgs(render, cyclePath, outputPath) {
+  const cycleCount = render.cycleCount;
+  if (!Number.isInteger(cycleCount) || cycleCount < 2) {
+    throw new Error('Cycle assembly requires at least two cycles');
+  }
+
+  const cycleSeconds = render.workSeconds + render.breakSeconds;
+  const totalSeconds = cycleSeconds * cycleCount;
+  const audioTrackId = render.audioTrackId ?? DEFAULT_AUDIO_TRACK_ID;
+  const audioPath = resolveAudioTrackPath(audioTrackId);
+  const phaseChimesEnabled = render.phaseChimesEnabled ?? DEFAULT_PHASE_CHIMES_ENABLED;
+  const hasAudioOutput = Boolean(audioPath || phaseChimesEnabled);
+  const inputs = ['-stream_loop', '-1', '-i', cyclePath];
+  if (audioPath) {
+    inputs.push('-stream_loop', '-1', '-i', audioPath);
+  }
+  const audioGraph = buildAudioFilterGraph(render, 1);
+
+  return [
+    '-hide_banner',
+    '-nostdin',
+    '-y',
+    '-v', 'error',
+    '-filter_complex_threads', '1',
+    ...inputs,
+    ...(audioGraph ? ['-filter_complex', audioGraph] : []),
+    '-map', '0:v:0',
+    ...(hasAudioOutput ? ['-map', '[outa]'] : ['-an']),
+    '-threads', '1',
+    '-c:v', 'copy',
+    ...(hasAudioOutput
+      ? ['-c:a', 'aac', '-b:a', '192k', '-ar', '44100', '-ac', '2']
+      : []),
+    '-movflags', '+faststart',
+    '-progress', 'pipe:1',
+    '-nostats',
+    '-t', String(totalSeconds),
+    '-f', 'mp4',
+    outputPath,
+  ];
+}
+
+module.exports = {
+  buildCycleAssemblyArgs,
+  buildCycleSegmentArgs,
+  buildDrawtext,
+  buildFfmpegArgs,
+  buildFilterGraph,
+  buildTimerText,
+};
