@@ -38,26 +38,32 @@ const BACKGROUND_BY_ID = new Map(BACKGROUNDS.map((background) => [
 ]));
 const PUBLIC_DIR = path.resolve(__dirname, '..', '..', 'public');
 
-function isBackgroundId(id) {
-  return typeof id === 'string' && BACKGROUND_BY_ID.has(id);
+function isBackgroundId(id, customBackgrounds = null) {
+  return typeof id === 'string'
+    && (BACKGROUND_BY_ID.has(id) || Boolean(customBackgrounds?.has(id)));
 }
 
-function listBackgrounds() {
-  return BACKGROUNDS.map(({ id, label, description, previewUrl }) => ({
-    id,
-    label,
-    description,
-    previewUrl,
-  }));
+function listBackgrounds(customBackgrounds = null) {
+  return [
+    ...BACKGROUNDS.map(({ id, label, description, previewUrl }) => ({
+      id,
+      label,
+      description,
+      previewUrl,
+    })),
+    ...(customBackgrounds?.list() ?? []),
+  ];
 }
 
-function resolveBackgroundPath(id) {
-  if (!isBackgroundId(id)) {
-    throw new Error(`Unsupported background ID: ${id}`);
+function resolveBackgroundPath(id, customBackgrounds = null) {
+  if (BACKGROUND_BY_ID.has(id)) {
+    const fileName = BACKGROUND_BY_ID.get(id).fileName;
+    return fileName ? path.join(PUBLIC_DIR, 'backgrounds', fileName) : null;
   }
-
-  const fileName = BACKGROUND_BY_ID.get(id).fileName;
-  return fileName ? path.join(PUBLIC_DIR, 'backgrounds', fileName) : null;
+  if (customBackgrounds?.has(id)) {
+    return customBackgrounds.resolvePath(id);
+  }
+  throw new Error(`Unsupported background ID: ${id}`);
 }
 
 module.exports = {

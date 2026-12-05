@@ -2,16 +2,19 @@
 
 ## Alcance del MVP
 
-Generar un MP4 local con bloques de trabajo y descanso, contador regresivo y
-fondos visuales predefinidos. El fondo sólido configurable original se mantiene
+Generar un MP4 local con bloques de trabajo y descanso, contador regresivo,
+fondos visuales predefinidos y fondos de imagen que el usuario puede subir y
+guardar localmente. El fondo sólido configurable original se mantiene
 como predeterminado. La composición `focus-ring` añade un temporizador circular
-con progreso decreciente sobre un fondo azul noche fijo. Se puede incluir una
-pista ambiental local opcional como AAC; sin selección, el vídeo sigue siendo
-silencioso. El temporizador forma parte del vídeo y se calcula a partir del
+con progreso decreciente sobre el fondo predefinido o los colores de fase
+seleccionados en Apariencia. Se puede incluir una pista ambiental local
+opcional como AAC; sin selección, el vídeo sigue siendo silencioso. El
+temporizador forma parte del vídeo y se calcula a partir del
 tiempo de cada segmento de FFmpeg, no del reloj del navegador. Se ofrecen
 cuatro estilos visuales predefinidos y opciones limitadas para el contador y
-las etiquetas. No se admiten pistas
-comerciales, múltiples pistas ni fondos personalizados.
+las etiquetas. No se admiten pistas comerciales ni múltiples pistas.
+Antes del render se puede generar un clip de vista previa corto y de menor
+resolución con muestras de ambas fases y los sonidos configurados.
 Los avisos de fase sintéticos son opcionales y están desactivados por defecto.
 Una sesión puede contener de 1 a 12 ciclos idénticos; cada uno incluye WORK y
 BREAK, también el último. Las peticiones anteriores que omiten el número de
@@ -71,8 +74,12 @@ usuario; el repositorio se creó en la ruta elegida
   `409 Conflict`. Los trabajos no sobreviven al reinicio del proceso.
 - **Renderizador:** `src/render/ffmpeg.js`, crea argumentos y filtros a partir
   de opciones validadas, ejecuta FFmpeg y traduce sus eventos y errores.
-  `src/render/backgrounds.js` mantiene el catálogo permitido y resuelve las
-  imágenes desde una ubicación fija. `src/render/audio.js` mantiene el catálogo
+  `src/render/preview.js` deriva una configuración temporal acotada para las
+  vistas previas sin cambiar las opciones de la generación final.
+  `src/render/backgrounds.js` mantiene el catálogo de fondos predefinidos y
+  resuelve tanto estos como los personalizados mediante IDs validados.
+  `src/render/background-catalog.js` valida, guarda y carga las imágenes
+  personales y su catálogo local. `src/render/audio.js` mantiene el catálogo
   cerrado de audio y resuelve la pista ambiental local. `src/render/visuals.js`
   mantiene catálogos cerrados de estilos, tipografías y posiciones.
 - **Pista de audio:** `assets/audio/soft-ambience.wav` es una fuente procedural
@@ -80,7 +87,9 @@ usuario; el repositorio se creó en la ruta elegida
   duración.
 - **Salida y registros:** `output/` contiene los MP4 generados y `logs/`
   contiene los registros locales. Son datos de ejecución, no archivos públicos
-  del servidor web; ambos están excluidos de Git.
+  del servidor web; ambos están excluidos de Git. `data/backgrounds/` contiene
+  las imágenes subidas y un manifiesto con sus IDs y nombres; también se excluye
+  de Git.
 
 ### Estructura inicial propuesta
 
@@ -101,6 +110,7 @@ pomodoro-videos/
 │   ├── render/
 │   │   ├── audio.js
 │   │   ├── animations.js
+│   │   ├── background-catalog.js
 │   │   ├── backgrounds.js
 │   │   ├── ffmpeg.js
 │   │   ├── jobs.js
@@ -117,11 +127,13 @@ pomodoro-videos/
 
 El navegador y el servidor comparten origen, por lo que `fetch` no requiere
 configurar CORS. El servidor solo acepta `Host: 127.0.0.1:<puerto de escucha>`;
-para `POST /api/renders`, rechaza un `Origin` no local si se envía. El `Origin`
-se puede omitir para mantener la compatibilidad con clientes CLI.
+para `POST /api/renders` y `POST /api/backgrounds`, rechaza un `Origin` no local
+si se envía. El `Origin` se puede omitir para mantener la compatibilidad con
+clientes CLI.
 
-1. `GET /api/config` devuelve opciones públicas y los catálogos de fondos,
-   audio, estilos, fuentes y posiciones, además del valor inicial web de 4
+1. `GET /api/config` devuelve opciones públicas y los catálogos de fondos
+   (incluidos los guardados por el usuario), audio, estilos, fuentes y
+   posiciones, además del valor inicial web de 4
    ciclos y el máximo permitido de 12, sin rutas internas.
 2. `POST /api/renders` valida el JSON, inicia el trabajo y responde `202
    Accepted` con un identificador opaco. Si ya hay un render activo, responde
@@ -132,10 +144,23 @@ se puede omitir para mantener la compatibilidad con clientes CLI.
    compatibilidad con clientes CLI previos. El volumen es una fracción entre 0
    y 1. `phaseChimesEnabled` habilita el aviso de transición y
    `phaseChimeVolume` establece su volumen independientemente de `audioVolume`.
-3. `GET /api/renders/:id` devuelve estado (`running`, `completed` o `failed`) y
+3. `POST /api/previews` valida las opciones con el mismo catálogo de render,
+   inicia una tarea en el mismo slot exclusivo y responde `202`. `GET
+   /api/previews/:id` consulta su estado y `GET /api/previews/:id/file` entrega
+   el MP4 para reproducirlo, con soporte de peticiones HTTP por rango.
+4. `POST /api/backgrounds?label=<nombre>` acepta una imagen como cuerpo
+   binario, comprueba el `Origin` local cuando está presente, y crea un ID
+   opaco generado en el servidor. Solo se permiten JPEG, PNG y WebP de hasta
+   10 MB, con dimensiones de al menos 64×64, un máximo de 7680×4320 y 16
+   megapíxeles. El catálogo admite hasta 20 fondos y nombres de 1 a 40
+   caracteres alfanuméricos, espacios, paréntesis o guiones.
+5. `GET /api/backgrounds/:id/preview` sirve la vista previa de un fondo
+   personal solo cuando el ID pertenece al catálogo. Los archivos nunca se
+   publican desde una ruta estática general.
+6. `GET /api/renders/:id` devuelve estado (`running`, `completed` o `failed`) y
    progreso, incluida la fase, el ciclo actual y la etapa (`cycle`, `assembly`
    o `render`).
-4. `GET /api/renders/:id/file` entrega el MP4 únicamente para un trabajo
+7. `GET /api/renders/:id/file` entrega el MP4 únicamente para un trabajo
    completado conocido por el servidor.
 
 El cliente consulta el estado periódicamente mientras el trabajo siga activo.
@@ -145,13 +170,27 @@ devolver comandos, rutas internas ni trazas.
 ## Renderizado y progreso
 
 Para `solid`, el renderizador conserva las dos fuentes de color `lavfi`
-originales; para un fondo visual, usa dos entradas de imagen en bucle del
-catálogo fijo. Cada ciclo base se escala con
+originales; para un fondo visual, usa dos entradas de imagen en bucle con rutas
+resueltas desde el catálogo local validado. Cada ciclo base se escala con
 `force_original_aspect_ratio=increase` y se recorta al tamaño configurado, sin
 deformar la imagen. El contador de trabajo parte del tiempo configurado y el de
 descanso del suyo; `floor(t)` descuenta segundos completos y reinicia al inicio
 de cada segmento. `concat` une una pareja WORK/BREAK y se codifica como H.264 (`libx264`), `yuv420p`, preset
 `ultrafast`.
+
+El preview reutiliza el mismo grafo visual y validación que el render final,
+pero sustituye la duración de fase por cuatro segundos de trabajo y cuatro de
+descanso, con el contador comprimido para que la muestra refleje el vaciado del
+anillo y el cambio de fase. La composición `focus-ring` conserva además las
+duraciones elegidas en sus etiquetas informativas. La pista ambiental
+seleccionada se mezcla y recorta a ocho segundos, con fundido de un segundo; si
+se activan avisos, se conserva el tono WORK → BREAK sincronizado al segundo
+cuatro. Sus volúmenes son los mismos configurados para el render final. Si no
+se seleccionan sonidos, el preview permanece silencioso. La salida se limita a
+640×360, 15 FPS, H.264 `ultrafast` y CRF 28 para reducir consumo. El preview y
+el render final
+comparten el slot de trabajo, por lo que no se ejecutan dos procesos FFmpeg a
+la vez. Los archivos de preview caducan y se eliminan a los 10 minutos.
 
 Para más de un ciclo, FFmpeg codifica primero una sola pareja de fases sin
 audio. Una segunda ejecución repite ese MP4 con `-stream_loop` y copia el flujo
@@ -180,14 +219,16 @@ al inicio del vídeo ni al terminar el descanso del último ciclo.
 
 El estilo `classic` conserva la composición centrada original. `soft-card`
 añade placas oscuras translúcidas detrás de los textos y `editorial` usa una
-etiqueta cálida discreta y contorno oscuro. `focus-ring` compone un fondo azul
-noche y un aro con disco y pista estáticos; `geq` calcula el arco naranja desde
-el timestamp `T` del segmento. El porcentaje vuelve a 100% al comenzar el
-descanso, cuyo contador también reinicia. Una fuente RGBA de baja frecuencia se
-superpone al vídeo con `overlay` y se repite hasta terminar cada fase. No se usa
-el fondo seleccionado ni los colores configurables en este estilo; la posición
-del temporizador tampoco aplica. El tamaño, la fuente y las etiquetas
-personalizadas siguen siendo configurables. El estilo conserva la resolución,
+etiqueta cálida discreta y contorno oscuro. `focus-ring` compone el fondo
+seleccionado en Apariencia con un aro, disco y pista estáticos; `geq` calcula
+el arco naranja desde el timestamp `T` del segmento. El porcentaje vuelve a
+100% al comenzar el descanso, cuyo contador también reinicia. Una fuente RGBA
+de baja frecuencia se superpone al vídeo con `overlay` y se repite hasta
+terminar cada fase. El fondo
+sólido usa los colores configurados para trabajo y descanso; los fondos de
+imagen se escalan y recortan sin deformación. La posición del temporizador no
+aplica. El tamaño, la fuente y las etiquetas personalizadas siguen siendo
+configurables. El estilo conserva la resolución,
 los FPS, la duración y la sincronización de los demás layouts.
 
 Las opciones de `drawtext` se construyen desde los catálogos del servidor: para
@@ -263,7 +304,8 @@ fotograma de trabajo y `BREAK 05:00` en el primer fotograma de descanso.
 El cuerpo de `POST /api/renders` admite `cycleCount` (entero de 1 a 12,
 predeterminado 1 para API/CLI), además de `workSeconds`, `breakSeconds`,
 `workColor`, `breakColor` y el ID opcional `backgroundId` (`solid`, `forest`,
-`sunset` o `night`), `audioTrackId` (`none` o `soft-ambience`) y
+`sunset`, `night` o un ID `user-...` generado por el servidor),
+`audioTrackId` (`none` o `soft-ambience`) y
 `audioVolume` (número finito de 0 a 1), `phaseChimesEnabled` (booleano) y
 `phaseChimeVolume` (número finito de 0 a 1, predeterminado `0.35`).
 `phaseChimesEnabled` es `false` por defecto. `animationLevelId` acepta `none`,
@@ -288,21 +330,29 @@ serán valores modificables por una solicitud HTTP.
 
 - Escuchar solo en `127.0.0.1`, no en todas las interfaces de red.
 - Validar el host y puerto HTTP esperados en cada solicitud y restringir el
-  origen de las solicitudes que inician renders, sin exigir `Origin` a clientes
-  CLI.
+  origen de las solicitudes que inician renders o suben imágenes, sin exigir
+  `Origin` a clientes CLI.
 - Servir solo HTML, CSS, JavaScript e imágenes JPEG predefinidas desde `public/`;
   normalizar las rutas y comprobar sus destinos reales para impedir traversal o
-  acceso por symlinks.
+  acceso por symlinks. Las imágenes personales solo se sirven mediante su
+  endpoint de vista previa y un ID existente.
 - La API no ofrece servicio de archivos genérico y no publica `src/`, `config/`,
   `logs/` ni el directorio completo de salida. La descarga pasa por el
   identificador de un trabajo completado, nunca por una ruta del cliente.
 - Validar tipo, tamaño y campos del JSON recibido. Rechazar propiedades no
   admitidas y entradas fuera de rango. Estilos, fuentes y posiciones usan
   catálogos cerrados; el texto de etiquetas no admite sintaxis de filtros.
-- No aceptar rutas de imágenes o audio desde el navegador. Los fondos se eligen
-  por ID de catálogo, y sus rutas se resuelven internamente bajo
-  `public/backgrounds/`; la pista de audio se resuelve desde `assets/audio/`,
-  fuera del directorio estático.
+- Las imágenes subidas se limitan a JPEG, PNG y WebP, 10 MB por archivo,
+  dimensiones de al menos 64×64, un máximo de 7680×4320 y 16 megapíxeles. Se
+  comprueban la firma, el códec y las dimensiones mediante `ffprobe`; el cuerpo
+  binario se limita antes de almacenarlo. Se admiten 20 imágenes y nombres
+  cortos con un conjunto limitado de caracteres.
+- No aceptar rutas de imágenes o audio desde el navegador. Los fondos, incluidos
+  los personales, se eligen por ID de catálogo. Los archivos personales se
+  guardan fuera de `public/` con nombres generados por el servidor; su vista
+  previa requiere un ID existente y la ruta real debe permanecer bajo
+  `data/backgrounds/`. La pista de audio se resuelve desde `assets/audio/`,
+  también fuera del directorio estático.
 - Detectar errores de inicio de proceso, código de salida distinto de cero,
   salida prematura y fallos de lectura. Marcar el trabajo como fallido y
   registrar el contexto útil; no convertir un fallo en una respuesta exitosa.
@@ -312,6 +362,8 @@ serán valores modificables por una solicitud HTTP.
 - Limitar el tamaño del cuerpo HTTP y evitar almacenar en memoria toda la
   salida de FFmpeg. Escribir el MP4 directamente en el directorio de salida
   controlado.
+- Acotar los previews a una sola pareja de fases, baja resolución y un proceso
+  FFmpeg a la vez; eliminar sus archivos temporales al vencer el plazo.
 
 ## Limitaciones conocidas
 
@@ -325,7 +377,8 @@ serán valores modificables por una solicitud HTTP.
 - Los trabajos se mantienen en memoria y se pierden al reiniciar el servidor.
 - La configuración no es editable desde la interfaz en el MVP.
 - Solo hay una pista ambiental original; no incluye múltiples pistas, música
-  comercial, fondos personalizados ni generación por lotes.
+  comercial ni generación por lotes. La aplicación no verifica derechos de uso
+  sobre las imágenes que suba el usuario.
 
 ## Origen y uso comercial del audio
 

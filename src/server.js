@@ -5,13 +5,22 @@ const path = require('node:path');
 const { loadConfig } = require('./config');
 const { createLogger } = require('./logger');
 const {
+  CustomBackgroundCatalog,
+  isCustomBackgroundId,
+  MAX_CUSTOM_BACKGROUND_BYTES,
+  MAX_CUSTOM_BACKGROUND_COUNT,
+} = require('./render/background-catalog');
+const {
   DEFAULT_AUDIO_TRACK_ID,
   DEFAULT_AUDIO_VOLUME,
   DEFAULT_PHASE_CHIMES_ENABLED,
   DEFAULT_PHASE_CHIME_VOLUME,
   listAudioTracks,
 } = require('./render/audio');
-const { DEFAULT_BACKGROUND_ID, listBackgrounds } = require('./render/backgrounds');
+const {
+  DEFAULT_BACKGROUND_ID,
+  listBackgrounds,
+} = require('./render/backgrounds');
 const {
   DEFAULT_ANIMATION_LEVEL_ID,
   listAnimationLevels,
@@ -35,6 +44,10 @@ const {
   listVisualStyles,
 } = require('./render/visuals');
 const { RenderJobs } = require('./render/jobs');
+const {
+  createPreviewRender,
+  PREVIEW_DURATION_SECONDS,
+} = require('./render/preview');
 const { HttpError, validateRenderRequest } = require('./validation');
 
 const JOB_ID_PATTERN = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
@@ -151,7 +164,134 @@ async function readJsonBody(request, maximumBytes) {
   }
 }
 
-function createHttpServer({ config, jobs, logger }) {
+async function readBinaryBody(request, maximumBytes) {
+  const contentLength = request.headers['content-length'];
+  if (contentLength !== undefined
+    && (!/^\d+$/.test(contentLength) || Number(contentLength) > maximumBytes)) {
+    throw new HttpError(413, 'Image exceeds the 10 MB limit');
+  }
+
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of request) {
+    bytes += chunk.length;
+    if (bytes > maximumBytes) {
+      throw new HttpError(413, 'Image exceeds the 10 MB limit');
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, bytes);
+}
+
+async function sendCustomBackground(request, response, id, catalog) {
+  if (!catalog?.has(id)) {
+    throw new HttpError(404, 'Background not found');
+  }
+
+  const filePath = catalog.resolvePath(id);
+  let directoryRealPath;
+  let fileRealPath;
+  try {
+    [directoryRealPath, fileRealPath] = await Promise.all([
+      realpath(catalog.directory),
+      realpath(filePath),
+    ]);
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
+      throw new HttpError(404, 'Background not found');
+    }
+    throw error;
+  }
+  if (!isWithinDirectory(directoryRealPath, fileRealPath)) {
+    throw new HttpError(404, 'Background not found');
+  }
+
+  const fileStat = await stat(fileRealPath);
+  const contentType = catalog.getContentType(id);
+  if (!fileStat.isFile() || !contentType) {
+    throw new HttpError(404, 'Background not found');
+  }
+
+  response.writeHead(200, {
+    'Content-Type': contentType,
+    'Content-Length': fileStat.size,
+    'Cache-Control': 'no-cache',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  if (request.method === 'HEAD') {
+    response.end();
+    return;
+  }
+
+  const stream = createReadStream(fileRealPath);
+  stream.on('error', (error) => {
+    response.destroy(error);
+  });
+  stream.pipe(response);
+}
+
+async function sendPreviewFile(request, response, filePath) {
+  const fileStat = await stat(filePath);
+  if (!fileStat.isFile()) {
+    throw new HttpError(404, 'Preview not found');
+  }
+
+  const range = request.headers.range;
+  let start = 0;
+  let end = fileStat.size - 1;
+  let statusCode = 200;
+  if (range !== undefined) {
+    const match = range.match(/^bytes=(\d*)-(\d*)$/);
+    if (!match || (!match[1] && !match[2])) {
+      response.writeHead(416, {
+        'Content-Range': `bytes */${fileStat.size}`,
+        'Cache-Control': 'no-store',
+      });
+      response.end();
+      return;
+    }
+
+    if (match[1]) {
+      start = Number(match[1]);
+      end = match[2] ? Number(match[2]) : end;
+    } else {
+      const suffixLength = Number(match[2]);
+      start = Math.max(0, fileStat.size - suffixLength);
+    }
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)
+      || start > end || start >= fileStat.size) {
+      response.writeHead(416, {
+        'Content-Range': `bytes */${fileStat.size}`,
+        'Cache-Control': 'no-store',
+      });
+      response.end();
+      return;
+    }
+    end = Math.min(end, fileStat.size - 1);
+    statusCode = 206;
+  }
+
+  const headers = {
+    'Content-Type': 'video/mp4',
+    'Content-Length': end - start + 1,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  if (statusCode === 206) {
+    headers['Content-Range'] = `bytes ${start}-${end}/${fileStat.size}`;
+  }
+  response.writeHead(statusCode, headers);
+  if (request.method === 'HEAD') {
+    response.end();
+    return;
+  }
+  const stream = createReadStream(filePath, { start, end });
+  stream.on('error', (error) => response.destroy(error));
+  stream.pipe(response);
+}
+
+function createHttpServer({ config, jobs, logger, customBackgrounds = null }) {
   const server = http.createServer(async (request, response) => {
     try {
       const port = server.address()?.port ?? config.server.port;
@@ -170,13 +310,24 @@ function createHttpServer({ config, jobs, logger }) {
           breakSeconds: config.render.breakSeconds,
           defaultCycleCount: DEFAULT_WEB_CYCLE_COUNT,
           maxCycleCount: MAX_CYCLE_COUNT,
+          previewDurationSeconds: PREVIEW_DURATION_SECONDS,
           width: config.render.width,
           height: config.render.height,
           fps: config.render.fps,
           workColor: config.render.workColor,
           breakColor: config.render.breakColor,
           defaultBackgroundId: DEFAULT_BACKGROUND_ID,
-          backgrounds: listBackgrounds(),
+          backgrounds: listBackgrounds(customBackgrounds),
+          customBackgroundUpload: {
+            maxBytes: MAX_CUSTOM_BACKGROUND_BYTES,
+            maxCount: MAX_CUSTOM_BACKGROUND_COUNT,
+            allowedTypes: ['image/jpeg', 'image/png', 'image/webp'],
+            minWidth: 64,
+            minHeight: 64,
+            maxWidth: 7680,
+            maxHeight: 4320,
+            maxPixels: 16_777_216,
+          },
           defaultAudioTrackId: DEFAULT_AUDIO_TRACK_ID,
           defaultAudioVolume: DEFAULT_AUDIO_VOLUME,
           audioTracks: listAudioTracks(),
@@ -200,6 +351,82 @@ function createHttpServer({ config, jobs, logger }) {
         return;
       }
 
+      const backgroundPreviewMatch = pathname.match(
+        /^\/api\/backgrounds\/([^/]+)\/preview$/,
+      );
+      if (backgroundPreviewMatch
+        && (request.method === 'GET' || request.method === 'HEAD')) {
+        const [, id] = backgroundPreviewMatch;
+        if (!isCustomBackgroundId(id)) {
+          throw new HttpError(404, 'Background not found');
+        }
+        await sendCustomBackground(request, response, id, customBackgrounds);
+        return;
+      }
+
+      if (pathname === '/api/backgrounds' && request.method === 'POST') {
+        const origin = request.headers.origin;
+        if (origin !== undefined && origin !== expectedOrigin) {
+          throw new HttpError(403, 'Origin not allowed');
+        }
+        if (requestUrl.searchParams.size !== 1 || !requestUrl.searchParams.has('label')) {
+          throw new HttpError(400, 'Provide a background name');
+        }
+        if (!customBackgrounds) {
+          throw new HttpError(503, 'Custom backgrounds are unavailable');
+        }
+        const contentType = (request.headers['content-type'] ?? '')
+          .split(';', 1)[0].trim().toLowerCase();
+        const buffer = await readBinaryBody(request, MAX_CUSTOM_BACKGROUND_BYTES);
+        const background = await customBackgrounds.store(
+          requestUrl.searchParams.get('label'),
+          buffer,
+          contentType,
+        );
+        sendJson(response, 201, background);
+        return;
+      }
+
+      if (pathname === '/api/previews' && request.method === 'POST') {
+        const origin = request.headers.origin;
+        if (origin !== undefined && origin !== expectedOrigin) {
+          throw new HttpError(403, 'Origin not allowed');
+        }
+        const body = await readJsonBody(request, config.limits.maxRequestBytes);
+        const render = validateRenderRequest(body, config, customBackgrounds);
+        const preview = jobs.startPreview(createPreviewRender(render));
+        sendJson(response, 202, preview);
+        return;
+      }
+
+      const previewFileMatch = pathname.match(/^\/api\/previews\/([^/]+)\/file$/);
+      if (previewFileMatch && (request.method === 'GET' || request.method === 'HEAD')) {
+        const [, id] = previewFileMatch;
+        if (!JOB_ID_PATTERN.test(id)) {
+          throw new HttpError(404, 'Preview not found');
+        }
+        const previewPath = jobs.getPreviewOutputPath(id);
+        if (!previewPath) {
+          throw new HttpError(404, 'Completed preview not found');
+        }
+        await sendPreviewFile(request, response, previewPath);
+        return;
+      }
+
+      const previewMatch = pathname.match(/^\/api\/previews\/([^/]+)$/);
+      if (previewMatch && request.method === 'GET') {
+        const [, id] = previewMatch;
+        if (!JOB_ID_PATTERN.test(id)) {
+          throw new HttpError(404, 'Preview not found');
+        }
+        const preview = jobs.getPreview(id);
+        if (!preview) {
+          throw new HttpError(404, 'Preview not found');
+        }
+        sendJson(response, 200, preview);
+        return;
+      }
+
       if (pathname === '/api/renders' && request.method === 'POST') {
         const origin = request.headers.origin;
         if (origin !== undefined && origin !== expectedOrigin) {
@@ -207,7 +434,7 @@ function createHttpServer({ config, jobs, logger }) {
         }
 
         const body = await readJsonBody(request, config.limits.maxRequestBytes);
-        const render = validateRenderRequest(body, config);
+        const render = validateRenderRequest(body, config, customBackgrounds);
         const job = jobs.start(render);
         sendJson(response, 202, job);
         return;
@@ -258,6 +485,10 @@ function createHttpServer({ config, jobs, logger }) {
       }
 
       const knownPath = pathname === '/api/config'
+        || pathname === '/api/backgrounds'
+        || pathname.startsWith('/api/backgrounds/')
+        || pathname === '/api/previews'
+        || pathname.startsWith('/api/previews/')
         || pathname === '/api/renders'
         || pathname.startsWith('/api/renders/');
       if (knownPath) {
@@ -292,9 +523,13 @@ async function startServer() {
     mkdir(config.outputDir, { recursive: true }),
     mkdir(config.logsDir, { recursive: true }),
   ]);
+  const customBackgrounds = await new CustomBackgroundCatalog(
+    path.join(config.projectRoot, 'data', 'backgrounds'),
+    config.ffprobePath ?? 'ffprobe',
+  ).load();
   const logger = await createLogger(config.logsDir);
-  const jobs = new RenderJobs(config, logger);
-  const server = createHttpServer({ config, jobs, logger });
+  const jobs = new RenderJobs(config, logger, customBackgrounds);
+  const server = createHttpServer({ config, jobs, logger, customBackgrounds });
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -326,4 +561,10 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createHttpServer, readJsonBody, sendJson, startServer };
+module.exports = {
+  createHttpServer,
+  readBinaryBody,
+  readJsonBody,
+  sendJson,
+  startServer,
+};

@@ -42,7 +42,7 @@ const VISUAL_STYLES = Object.freeze([
   {
     id: 'focus-ring',
     label: 'Anillo de enfoque',
-    description: 'Fondo azul noche y círculo que se vacía con cada cuenta atrás.',
+    description: 'Anillo que se vacía con cada cuenta atrás, sobre el fondo elegido.',
     labelColor: '0xA9C3E2',
     timerColor: '0xF4F6FA',
     labelSizeRatio: 0.04,

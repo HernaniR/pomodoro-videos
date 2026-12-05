@@ -1,6 +1,10 @@
 const form = document.querySelector('#render-form');
 const fields = document.querySelector('#render-fields');
 const submitButton = document.querySelector('#submit-button');
+const previewButton = document.querySelector('#preview-button');
+const previewPanel = document.querySelector('#preview-panel');
+const previewVideo = document.querySelector('#preview-video');
+const previewStatus = document.querySelector('#preview-status');
 const loadMessage = document.querySelector('#load-message');
 const statusMessage = document.querySelector('#status-message');
 const errorMessage = document.querySelector('#error-message');
@@ -12,8 +16,11 @@ const breakMinutesInput = document.querySelector('#break-minutes');
 const cycleCountInput = document.querySelector('#cycle-count');
 const workColorInput = document.querySelector('#work-color');
 const breakColorInput = document.querySelector('#break-color');
-const backgroundSection = document.querySelector('#background-section');
 const backgroundOptions = document.querySelector('#background-options');
+const backgroundFileInput = document.querySelector('#background-file');
+const backgroundNameInput = document.querySelector('#background-name');
+const backgroundUploadButton = document.querySelector('#background-upload-button');
+const backgroundUploadStatus = document.querySelector('#background-upload-status');
 const colorOptions = document.querySelector('#color-options');
 const animationLevelSelect = document.querySelector('#animation-level');
 const visualStyleOptions = document.querySelector('#visual-style-options');
@@ -37,10 +44,21 @@ const fpsValue = document.querySelector('#fps-value');
 
 let configLoaded = false;
 let renderActive = false;
+let previewActive = false;
+let previewReady = false;
+let backgroundUploadConfig = null;
+let previewDurationSeconds = 8;
 
 function setStatus(message) {
   statusMessage.textContent = message;
 }
+
+fields.addEventListener('input', () => {
+  if (previewReady) clearPreview();
+});
+fields.addEventListener('change', () => {
+  if (previewReady) clearPreview();
+});
 
 function showError(message = '') {
   errorMessage.textContent = message;
@@ -57,30 +75,51 @@ function setProgress(value) {
   progress.setAttribute('aria-valuenow', String(Math.round(boundedValue)));
 }
 
+function updateActionButtons() {
+  const busy = renderActive || previewActive || !configLoaded;
+  submitButton.disabled = busy;
+  previewButton.disabled = busy;
+}
+
 function setBusy(busy) {
   renderActive = busy;
-  submitButton.disabled = busy || !configLoaded;
   submitButton.querySelector('span').textContent = busy
     ? 'Renderizando…'
     : progress.value > 0
       ? 'Generar otro vídeo'
       : 'Generar vídeo';
+  updateActionButtons();
 }
 
-function renderBackgroundOptions(backgrounds, defaultBackgroundId) {
+function clearPreview() {
+  previewVideo.pause();
+  previewVideo.removeAttribute('src');
+  previewVideo.load();
+  previewVideo.hidden = true;
+  previewPanel.hidden = true;
+  previewReady = false;
+}
+
+function renderBackgroundOptions(backgrounds, defaultBackgroundId, selectedId = null) {
   if (!Array.isArray(backgrounds) || backgrounds.length === 0) {
     throw new Error('El servidor no proporcionó fondos disponibles.');
   }
 
+  const previousSelection = backgroundOptions
+    .querySelector('input[name="backgroundId"]:checked')?.value;
+  const preferredSelection = selectedId ?? previousSelection ?? defaultBackgroundId;
   backgroundOptions.replaceChildren();
   for (const background of backgrounds) {
+    const previewIsAllowed = background?.previewUrl === null
+      || (typeof background?.previewUrl === 'string'
+        && !background.previewUrl.includes('..')
+        && (background.previewUrl.startsWith('/backgrounds/')
+          || /^\/api\/backgrounds\/user-[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}\/preview$/i
+            .test(background.previewUrl)));
     if (typeof background?.id !== 'string'
       || typeof background.label !== 'string'
       || typeof background.description !== 'string'
-      || (background.previewUrl !== null
-        && (typeof background.previewUrl !== 'string'
-          || !background.previewUrl.startsWith('/backgrounds/')
-          || background.previewUrl.includes('..')))) {
+      || !previewIsAllowed) {
       throw new Error('El catálogo de fondos recibido no tiene el formato esperado.');
     }
 
@@ -90,7 +129,7 @@ function renderBackgroundOptions(backgrounds, defaultBackgroundId) {
     input.type = 'radio';
     input.name = 'backgroundId';
     input.value = background.id;
-    input.checked = background.id === defaultBackgroundId;
+    input.checked = background.id === preferredSelection;
 
     const content = document.createElement('span');
     content.className = 'background-card-content';
@@ -121,11 +160,17 @@ function renderBackgroundOptions(backgrounds, defaultBackgroundId) {
     backgroundOptions.append(label);
   }
 
-  const hasDefaultBackground = Array.from(
+  const hasSelectedBackground = Array.from(
     backgroundOptions.querySelectorAll('input[name="backgroundId"]'),
-  ).some((input) => input.value === defaultBackgroundId);
-  if (!hasDefaultBackground) {
-    throw new Error('El fondo predeterminado no está disponible.');
+  ).some((input) => input.checked);
+  if (!hasSelectedBackground) {
+    const defaultInput = Array.from(
+      backgroundOptions.querySelectorAll('input[name="backgroundId"]'),
+    ).find((input) => input.value === defaultBackgroundId);
+    if (!defaultInput) {
+      throw new Error('El fondo predeterminado no está disponible.');
+    }
+    defaultInput.checked = true;
   }
 }
 
@@ -230,10 +275,7 @@ function renderSelectOptions(select, options, defaultId, errorMessage) {
 
 function updateAppearanceOptions() {
   const selectedBackground = backgroundOptions.querySelector('input[name="backgroundId"]:checked');
-  const progressRingSelected = visualStyleOptions
-    .querySelector('input[name="visualStyleId"]:checked')?.value === 'focus-ring';
-  backgroundSection.hidden = progressRingSelected;
-  colorOptions.hidden = progressRingSelected || selectedBackground?.value !== 'solid';
+  colorOptions.hidden = selectedBackground?.value !== 'solid';
 
   const solidPreview = backgroundOptions.querySelector('[data-solid-preview]');
   if (solidPreview) {
@@ -295,6 +337,8 @@ function responseError(status, payload) {
     message = detail ? `Revisa los parámetros: ${detail}` : 'Los parámetros no son válidos.';
   } else if (status === 403) {
     message = 'La solicitud no procede del origen local permitido.';
+  } else if (status === 409 && /custom backgrounds/i.test(detail)) {
+    message = 'Has alcanzado el límite de fondos guardados.';
   } else if (status === 409) {
     message = 'Ya hay un render en curso. Espera a que termine antes de iniciar otro.';
   } else if (status >= 500) {
@@ -335,16 +379,22 @@ async function loadConfig() {
       'fps',
       'defaultCycleCount',
       'maxCycleCount',
+      'previewDurationSeconds',
     ];
     if (requiredNumbers.some((key) => !Number.isInteger(config[key]))
       || config.maxCycleCount < 1
       || config.maxCycleCount > 12
+      || config.previewDurationSeconds < 1
       || config.defaultCycleCount < 1
       || config.defaultCycleCount > config.maxCycleCount
       || typeof config.workColor !== 'string'
       || typeof config.breakColor !== 'string'
       || typeof config.defaultBackgroundId !== 'string'
       || !Array.isArray(config.backgrounds)
+      || !config.customBackgroundUpload
+      || !Number.isInteger(config.customBackgroundUpload.maxBytes)
+      || !Number.isInteger(config.customBackgroundUpload.maxCount)
+      || !Array.isArray(config.customBackgroundUpload.allowedTypes)
       || typeof config.defaultAudioTrackId !== 'string'
       || !Number.isFinite(config.defaultAudioVolume)
       || config.defaultAudioVolume < 0
@@ -376,6 +426,9 @@ async function loadConfig() {
       throw new Error('La configuración recibida no tiene el formato esperado.');
     }
 
+    backgroundUploadConfig = config.customBackgroundUpload;
+    previewDurationSeconds = config.previewDurationSeconds;
+    previewButton.textContent = `Vista previa breve (${previewDurationSeconds} s)`;
     renderBackgroundOptions(config.backgrounds, config.defaultBackgroundId);
     renderSelectOptions(
       animationLevelSelect,
@@ -432,6 +485,62 @@ async function loadConfig() {
 }
 
 backgroundOptions.addEventListener('change', updateAppearanceOptions);
+backgroundUploadButton.addEventListener('click', async () => {
+  const file = backgroundFileInput.files?.[0];
+  if (!file) {
+    backgroundUploadStatus.textContent = 'Selecciona primero una imagen.';
+    return;
+  }
+  if (!backgroundUploadConfig?.allowedTypes.includes(file.type)) {
+    backgroundUploadStatus.textContent = 'Elige una imagen JPEG, PNG o WebP.';
+    return;
+  }
+  if (file.size === 0 || file.size > backgroundUploadConfig.maxBytes) {
+    backgroundUploadStatus.textContent = 'La imagen debe ocupar entre 1 byte y 10 MB.';
+    return;
+  }
+  const savedBackgroundCount = Array.from(
+    backgroundOptions.querySelectorAll('input[name="backgroundId"]'),
+  ).filter((input) => input.value.startsWith('user-')).length;
+  if (savedBackgroundCount >= backgroundUploadConfig.maxCount) {
+    backgroundUploadStatus.textContent = 'Has alcanzado el límite de fondos guardados.';
+    return;
+  }
+  if (!backgroundNameInput.value.trim()) {
+    backgroundUploadStatus.textContent = 'Escribe un nombre para el fondo.';
+    backgroundNameInput.focus();
+    return;
+  }
+
+  backgroundUploadButton.disabled = true;
+  backgroundUploadStatus.textContent = 'Validando y guardando la imagen…';
+  try {
+    const background = await requestJson(
+      `/api/backgrounds?label=${encodeURIComponent(backgroundNameInput.value)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': file.type },
+        body: file,
+      },
+    );
+    if (typeof background?.id !== 'string'
+      || !/^user-[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i
+        .test(background.id)) {
+      throw new Error('El servidor no devolvió un identificador de fondo válido.');
+    }
+    const config = await requestJson('/api/config');
+    renderBackgroundOptions(config.backgrounds, config.defaultBackgroundId, background.id);
+    updateAppearanceOptions();
+    clearPreview();
+    backgroundFileInput.value = '';
+    backgroundNameInput.value = '';
+    backgroundUploadStatus.textContent = 'Fondo guardado y seleccionado.';
+  } catch (error) {
+    backgroundUploadStatus.textContent = `No se pudo guardar el fondo: ${error.message}`;
+  } finally {
+    backgroundUploadButton.disabled = false;
+  }
+});
 visualStyleOptions.addEventListener('change', () => {
   updateAppearanceOptions();
   updateVisualControls();
@@ -509,12 +618,7 @@ async function pollRender(jobId) {
   }
 }
 
-form.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  if (renderActive || !configLoaded || !form.reportValidity()) {
-    return;
-  }
-
+function buildRenderPayload() {
   const payload = {
     workSeconds: Number(workMinutesInput.value) * 60,
     breakSeconds: Number(breakMinutesInput.value) * 60,
@@ -545,8 +649,98 @@ form.addEventListener('submit', async (event) => {
     || !Number.isSafeInteger(payload.breakSeconds)
     || !Number.isSafeInteger(payload.cycleCount)) {
     showError('Los tiempos y el número de ciclos deben ser enteros válidos.');
+    return null;
+  }
+  return payload;
+}
+
+function finishPreview() {
+  previewActive = false;
+  fields.disabled = false;
+  updateActionButtons();
+}
+
+async function pollPreview(previewId) {
+  try {
+    const preview = await requestJson(`/api/previews/${encodeURIComponent(previewId)}`);
+    if (preview.status === 'completed') {
+      const expectedUrl = `/api/previews/${encodeURIComponent(previewId)}/file`;
+      if (preview.downloadUrl !== expectedUrl) {
+        throw new Error('El servidor no devolvió un enlace de preview válido.');
+      }
+      previewVideo.src = expectedUrl;
+      previewVideo.hidden = false;
+      previewVideo.load();
+      previewStatus.textContent = 'Vista previa lista. Pulsa reproducir para ver y oír la muestra.';
+      previewReady = true;
+      finishPreview();
+      return;
+    }
+    if (preview.status === 'failed') {
+      previewStatus.textContent = 'No se pudo generar la vista previa.';
+      showError(preview.error || 'El servidor informó de un error al generar el preview.');
+      finishPreview();
+      return;
+    }
+    if (preview.status !== 'running') {
+      previewStatus.textContent = 'El servidor devolvió un estado de preview desconocido.';
+      finishPreview();
+      return;
+    }
+
+    previewStatus.textContent = `Preparando la vista previa… ${Math.round(preview.progressPercent)}%`;
+    setTimeout(() => pollPreview(previewId), 400);
+  } catch (error) {
+    if (error.status) {
+      previewStatus.textContent = 'Se interrumpió la generación de la vista previa.';
+      showError(error.message);
+      finishPreview();
+      return;
+    }
+    previewStatus.textContent = `Conexión interrumpida; reintentando… ${error.message}`;
+    setTimeout(() => pollPreview(previewId), 1000);
+  }
+}
+
+previewButton.addEventListener('click', async () => {
+  if (renderActive || previewActive || !configLoaded || !form.reportValidity()) {
     return;
   }
+  const payload = buildRenderPayload();
+  if (!payload) return;
+
+  showError();
+  clearPreview();
+  previewPanel.hidden = false;
+  previewStatus.textContent = 'Generando un clip corto en el servidor local…';
+  previewActive = true;
+  fields.disabled = true;
+  updateActionButtons();
+  try {
+    const preview = await requestJson('/api/previews', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (typeof preview.id !== 'string') {
+      throw new Error('El servidor no devolvió el identificador de preview.');
+    }
+    previewStatus.textContent = 'Preparando trabajo y descanso…';
+    await pollPreview(preview.id);
+  } catch (error) {
+    previewStatus.textContent = 'No se pudo iniciar la vista previa.';
+    showError(error.message);
+    finishPreview();
+  }
+});
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (renderActive || previewActive || !configLoaded || !form.reportValidity()) {
+    return;
+  }
+  const payload = buildRenderPayload();
+  if (!payload) return;
 
   showError();
   downloadLink.hidden = true;

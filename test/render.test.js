@@ -1,7 +1,13 @@
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const http = require('node:http');
-const { mkdtemp, mkdir, rm } = require('node:fs/promises');
+const {
+  mkdtemp,
+  mkdir,
+  readFile,
+  rm,
+  stat,
+} = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
@@ -49,6 +55,14 @@ const {
   listVisualStyles,
 } = require('../src/render/visuals');
 const { RenderJobs } = require('../src/render/jobs');
+const {
+  createPreviewRender,
+  PREVIEW_DURATION_SECONDS,
+} = require('../src/render/preview');
+const {
+  CustomBackgroundCatalog,
+  MAX_CUSTOM_BACKGROUND_BYTES,
+} = require('../src/render/background-catalog');
 const { createHttpServer } = require('../src/server');
 const { validateRenderRequest, HttpError } = require('../src/validation');
 
@@ -474,6 +488,232 @@ test('serves public assets with MIME types and rejects private or traversed path
     const response = await fetch(new URL(pathname, baseUrl));
     assert.equal(response.status, 404, `${pathname} should not be served`);
   }
+});
+
+test('uploads, persists, previews, validates, and renders custom backgrounds by ID', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-custom-background-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = createTestConfig(root);
+  await prepareConfig(config);
+  const customBackgrounds = await new CustomBackgroundCatalog(
+    path.join(root, 'data', 'backgrounds'),
+  ).load();
+  const jobs = new RenderJobs(config, silentLogger, customBackgrounds);
+  const server = createHttpServer({
+    config,
+    jobs,
+    logger: silentLogger,
+    customBackgrounds,
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const image = await readFile(path.join(__dirname, '..', 'public', 'backgrounds', 'forest.jpg'));
+
+  const uploadResponse = await fetch(
+    `${baseUrl}/api/backgrounds?label=${encodeURIComponent('Bosque personal')}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/jpeg', Origin: baseUrl },
+      body: image,
+    },
+  );
+  assert.equal(uploadResponse.status, 201);
+  const uploaded = await uploadResponse.json();
+  assert.match(uploaded.id, /^user-[\da-f-]{36}$/i);
+  assert.equal(uploaded.label, 'Bosque personal');
+  assert.ok(uploaded.width >= 64 && uploaded.height >= 64);
+  assert.equal(Object.hasOwn(uploaded, 'path'), false);
+
+  const configResponse = await fetch(`${baseUrl}/api/config`);
+  const publicConfig = await configResponse.json();
+  assert.ok(publicConfig.backgrounds.some(({ id }) => id === uploaded.id));
+  assert.ok(!JSON.stringify(publicConfig).includes(root));
+
+  const preview = await fetch(`${baseUrl}${uploaded.previewUrl}`);
+  assert.equal(preview.status, 200);
+  assert.equal(preview.headers.get('content-type'), 'image/jpeg');
+  assert.deepEqual(Buffer.from(await preview.arrayBuffer()), image);
+
+  const invalidType = await fetch(`${baseUrl}/api/backgrounds?label=Bad`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'image/png', Origin: baseUrl },
+    body: image,
+  });
+  assert.equal(invalidType.status, 415);
+
+  const invalidOrigin = await fetch(`${baseUrl}/api/backgrounds?label=Bad`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'image/jpeg', Origin: 'https://attacker.example' },
+    body: image,
+  });
+  assert.equal(invalidOrigin.status, 403);
+
+  const invalidLabel = await fetch(
+    `${baseUrl}/api/backgrounds?label=${encodeURIComponent('../outside')}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/jpeg', Origin: baseUrl },
+      body: image,
+    },
+  );
+  assert.equal(invalidLabel.status, 400);
+
+  const invalidBackground = await fetch(`${baseUrl}/api/renders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ backgroundId: 'user-00000000-0000-4000-8000-000000000000' }),
+  });
+  assert.equal(invalidBackground.status, 400);
+
+  const start = await fetch(`${baseUrl}/api/renders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+    body: JSON.stringify({
+      workSeconds: 2,
+      breakSeconds: 1,
+      backgroundId: uploaded.id,
+    }),
+  });
+  assert.equal(start.status, 202);
+  const started = await start.json();
+  const finished = await waitForJob(jobs, started.id);
+  assert.equal(finished.status, 'completed');
+  const probe = spawnSync('ffprobe', [
+    '-v', 'error',
+    '-show_entries', 'stream=codec_name,codec_type',
+    '-of', 'json',
+    jobs.getOutputPath(started.id),
+  ], { encoding: 'utf8' });
+  assert.equal(probe.status, 0, probe.stderr);
+  assert.ok(JSON.parse(probe.stdout).streams.some(
+    (stream) => stream.codec_type === 'video' && stream.codec_name === 'h264',
+  ));
+
+  const reloadedCatalog = await new CustomBackgroundCatalog(
+    path.join(root, 'data', 'backgrounds'),
+  ).load();
+  assert.ok(reloadedCatalog.has(uploaded.id));
+  await assert.rejects(
+    reloadedCatalog.store(
+      'Too large',
+      Buffer.alloc(MAX_CUSTOM_BACKGROUND_BYTES + 1),
+      'image/jpeg',
+    ),
+    (error) => error.statusCode === 413,
+  );
+});
+
+test('generates a short preview with configured audio and playable MP4 output', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'pomodoro-preview-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = createTestConfig(root);
+  await prepareConfig(config);
+  const previewSettings = createPreviewRender({
+    ...config.render,
+    width: 1920,
+    height: 1080,
+    fps: 30,
+    workSeconds: 1500,
+    breakSeconds: 300,
+    visualStyleId: 'focus-ring',
+  });
+  assert.equal(previewSettings.width, 640);
+  assert.equal(previewSettings.height, 360);
+  assert.equal(previewSettings.fps, 15);
+  assert.equal(previewSettings.workSeconds, 4);
+  assert.equal(previewSettings.previewWorkSeconds, 1500);
+  assert.match(buildFilterGraph(previewSettings), /4-floor\(t\)/);
+  const previewWithSound = createPreviewRender({
+    ...config.render,
+    workSeconds: 1500,
+    breakSeconds: 300,
+    audioTrackId: 'soft-ambience',
+    audioVolume: 0.25,
+    phaseChimesEnabled: true,
+    phaseChimeVolume: 0.3,
+  });
+  assert.equal(previewWithSound.audioTrackId, 'soft-ambience');
+  assert.equal(previewWithSound.audioVolume, 0.25);
+  assert.equal(previewWithSound.phaseChimesEnabled, true);
+  assert.equal(previewWithSound.phaseChimeVolume, 0.3);
+  assert.match(buildFilterGraph(previewWithSound), /aevalsrc=/);
+  assert.match(buildFilterGraph(previewWithSound), /afade=t=out:st=7:d=1/);
+
+  const jobs = new RenderJobs(config, silentLogger);
+  const server = createHttpServer({ config, jobs, logger: silentLogger });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  const start = await fetch(`${baseUrl}/api/previews`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+    body: JSON.stringify({
+      workSeconds: 60,
+      breakSeconds: 30,
+      backgroundId: 'forest',
+      animationLevelId: 'subtle',
+      visualStyleId: 'focus-ring',
+      audioTrackId: 'soft-ambience',
+      phaseChimesEnabled: true,
+    }),
+  });
+  assert.equal(start.status, 202);
+  const started = await start.json();
+  assert.equal(started.preview, true);
+  assert.equal(started.totalSeconds, PREVIEW_DURATION_SECONDS);
+
+  const finished = await waitForJob(jobs, started.id);
+  assert.equal(finished.status, 'completed');
+  assert.equal(jobs.getOutputPath(started.id), null);
+  const outputPath = jobs.getPreviewOutputPath(started.id);
+  const probe = spawnSync('ffprobe', [
+    '-v', 'error',
+    '-show_entries', 'stream=codec_name,codec_type,width,height,duration:format=duration',
+    '-of', 'json',
+    outputPath,
+  ], { encoding: 'utf8' });
+  assert.equal(probe.status, 0, probe.stderr);
+  const metadata = JSON.parse(probe.stdout);
+  assert.ok(
+    Math.abs(Number(metadata.format.duration) - PREVIEW_DURATION_SECONDS) < 0.01,
+  );
+  assert.equal(metadata.streams.length, 2);
+  const previewVideo = metadata.streams.find((stream) => stream.codec_type === 'video');
+  const previewAudio = metadata.streams.find((stream) => stream.codec_type === 'audio');
+  assert.equal(previewVideo.codec_name, 'h264');
+  assert.equal(previewVideo.width, 320);
+  assert.equal(previewVideo.height, 180);
+  assert.ok(previewAudio);
+  assert.equal(previewAudio.codec_name, 'aac');
+  assert.ok(Math.abs(Number(previewVideo.duration) - PREVIEW_DURATION_SECONDS) < 0.01);
+  assert.ok(Math.abs(Number(previewAudio.duration) - PREVIEW_DURATION_SECONDS) < 0.1);
+  assert.ok(meanAbsoluteDifference(
+    extractFrame(outputPath, 39),
+    extractFrame(outputPath, 40),
+  ) > 0.5);
+
+  const statusResponse = await fetch(`${baseUrl}/api/previews/${started.id}`);
+  assert.equal(statusResponse.status, 200);
+  const status = await statusResponse.json();
+  assert.equal(status.status, 'completed');
+  assert.equal(status.downloadUrl, `/api/previews/${started.id}/file`);
+
+  const previewResponse = await fetch(`${baseUrl}${status.downloadUrl}`, {
+    headers: { Range: 'bytes=0-31' },
+  });
+  assert.equal(previewResponse.status, 206);
+  assert.equal(previewResponse.headers.get('content-type'), 'video/mp4');
+  assert.equal(previewResponse.headers.get('content-range'), `bytes 0-31/${(await stat(outputPath)).size}`);
+  assert.equal((await previewResponse.arrayBuffer()).byteLength, 32);
+
+  const invalid = await fetch(`${baseUrl}/api/previews`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ width: 1920 }),
+  });
+  assert.equal(invalid.status, 400);
 });
 
 test('renders a short MP4 with exact timing, dimensions, FPS, countdown, and phase change', async (t) => {
@@ -902,8 +1142,9 @@ test('renders a progress ring that depletes with each phase countdown', async (t
   assert.ok(Math.abs(Number(metadata.format.duration) - 6) < 0.01);
 
   const args = buildFfmpegArgs(render, path.join(root, 'focus-ring-probe.mp4'));
-  assert.ok(!args.includes(resolveBackgroundPath('forest')));
+  assert.equal(args.filter((argument) => argument === resolveBackgroundPath('forest')).length, 2);
   const graph = args[args.indexOf('-filter_complex') + 1];
+  assert.match(graph, /force_original_aspect_ratio=increase,crop=320:180/);
   assert.match(graph, /T\/4/);
   assert.match(graph, /T\/2/);
   assert.ok(graph.includes("text='0\\:04 / 0\\:02':fontcolor=0xF4F6FA:fontsize="));
@@ -932,6 +1173,34 @@ test('renders a progress ring that depletes with each phase countdown', async (t
   assert.ok(fullWorkRing > halfWorkRing * 1.5, 'the ring should visibly deplete during work');
   assert.ok(halfWorkRing > nearlyEmptyWorkRing * 1.5, 'the ring should keep depleting near the end');
   assert.ok(fullBreakRing > nearlyEmptyWorkRing * 2, 'the ring should refill when the break begins');
+
+  const solidBackgroundJob = jobs.start({
+    ...config.render,
+    backgroundId: 'solid',
+    workColor: '#123456',
+    breakColor: '#654321',
+    visualStyleId: 'focus-ring',
+    workSeconds: 4,
+    breakSeconds: 2,
+  });
+  const solidBackgroundCompleted = await waitForJob(jobs, solidBackgroundJob.id);
+  assert.equal(solidBackgroundCompleted.status, 'completed', solidBackgroundCompleted.error);
+  const sampleBackgroundColor = (frame, x, y) => {
+    const offset = (y * config.render.width + x) * 3;
+    return [...frame.subarray(offset, offset + 3)];
+  };
+  const workCorner = sampleBackgroundColor(
+    extractFrame(jobs.getOutputPath(solidBackgroundJob.id), 0),
+    0,
+    0,
+  );
+  const breakCorner = sampleBackgroundColor(
+    extractFrame(jobs.getOutputPath(solidBackgroundJob.id), 40),
+    0,
+    0,
+  );
+  assert.ok(meanAbsoluteDifference(Buffer.from(workCorner), Buffer.from([0x12, 0x34, 0x56])) < 10);
+  assert.ok(meanAbsoluteDifference(Buffer.from(breakCorner), Buffer.from([0x65, 0x43, 0x21])) < 10);
 });
 
 test('renders each animation level with synchronized phase transitions and duration', async (t) => {

@@ -11,16 +11,18 @@ const {
 const { DEFAULT_API_CYCLE_COUNT } = require('./cycles');
 
 const STDERR_LIMIT = 8192;
+const PREVIEW_RETENTION_MS = 10 * 60 * 1000;
 
 class RenderJobs {
-  constructor(config, logger) {
+  constructor(config, logger, customBackgrounds = null) {
     this.config = config;
     this.logger = logger;
+    this.customBackgrounds = customBackgrounds;
     this.jobs = new Map();
     this.activeJobId = null;
   }
 
-  start(render) {
+  start(render, { preview = false } = {}) {
     if (this.activeJobId) {
       const error = new Error('A render is already running');
       error.statusCode = 409;
@@ -28,15 +30,17 @@ class RenderJobs {
     }
 
     const id = randomUUID();
-    const outputName = `pomodoro-${id}.mp4`;
-    const temporaryPath = path.join(this.config.outputDir, `pomodoro-${id}.partial.mp4`);
-    const cyclePath = path.join(this.config.outputDir, `pomodoro-${id}.cycle.mp4`);
+    const outputName = `${preview ? 'preview' : 'pomodoro'}-${id}.mp4`;
+    const outputPrefix = outputName.slice(0, -'.mp4'.length);
+    const temporaryPath = path.join(this.config.outputDir, `${outputPrefix}.partial.mp4`);
+    const cyclePath = path.join(this.config.outputDir, `${outputPrefix}.cycle.mp4`);
     const outputPath = path.join(this.config.outputDir, outputName);
     const cycleCount = render.cycleCount ?? DEFAULT_API_CYCLE_COUNT;
     const cycleDurationSeconds = render.workSeconds + render.breakSeconds;
     const totalSeconds = cycleDurationSeconds * cycleCount;
     const job = {
       id,
+      preview,
       outputName,
       outputPath,
       temporaryPath,
@@ -64,7 +68,7 @@ class RenderJobs {
 
     this.jobs.set(id, job);
     this.activeJobId = id;
-    this.logger.log('info', 'render_started', {
+    this.logger.log('info', preview ? 'preview_started' : 'render_started', {
       jobId: id,
       workSeconds: render.workSeconds,
       breakSeconds: render.breakSeconds,
@@ -77,8 +81,8 @@ class RenderJobs {
 
     try {
       const args = cycleCount > 1
-        ? buildCycleSegmentArgs(render, cyclePath)
-        : buildFfmpegArgs(render, temporaryPath);
+        ? buildCycleSegmentArgs(render, cyclePath, this.customBackgrounds)
+        : buildFfmpegArgs(render, temporaryPath, this.customBackgrounds);
       this.spawnStage(job, job.stage, args);
     } catch (error) {
       this.fail(job, 'Unable to start FFmpeg', error);
@@ -96,7 +100,21 @@ class RenderJobs {
 
   getOutputPath(id) {
     const job = this.jobs.get(id);
-    return job?.status === 'completed' ? job.outputPath : null;
+    return job?.status === 'completed' && !job.preview ? job.outputPath : null;
+  }
+
+  getPreviewOutputPath(id) {
+    const job = this.jobs.get(id);
+    return job?.status === 'completed' && job.preview ? job.outputPath : null;
+  }
+
+  getPreview(id) {
+    const job = this.jobs.get(id);
+    return job?.preview ? this.snapshot(job) : null;
+  }
+
+  startPreview(render) {
+    return this.start(render, { preview: true });
   }
 
   getDownloadName(id) {
@@ -260,6 +278,9 @@ class RenderJobs {
         jobId: job.id,
         outputBytes: output.size,
       });
+      if (job.preview) {
+        this.schedulePreviewCleanup(job);
+      }
       await this.removeCycle(job);
     } catch (error) {
       job.settled = true;
@@ -304,6 +325,25 @@ class RenderJobs {
       message: error.message,
       stderr: job.stderrTail,
     });
+    if (job.preview) {
+      this.schedulePreviewCleanup(job);
+    }
+  }
+
+  schedulePreviewCleanup(job) {
+    clearTimeout(job.previewCleanupTimer);
+    job.previewCleanupTimer = setTimeout(() => {
+      void this.removePreview(job);
+    }, PREVIEW_RETENTION_MS);
+    job.previewCleanupTimer.unref();
+  }
+
+  async removePreview(job) {
+    clearTimeout(job.previewCleanupTimer);
+    if (job.status !== 'running') {
+      await this.removeOutput(job);
+      this.jobs.delete(job.id);
+    }
   }
 
   async removeTemporary(job) {
@@ -348,6 +388,7 @@ class RenderJobs {
   snapshot(job) {
     return {
       id: job.id,
+      preview: job.preview,
       status: job.status,
       progressPercent: job.progressPercent,
       elapsedSeconds: job.elapsedSeconds,
@@ -359,7 +400,11 @@ class RenderJobs {
       createdAt: job.createdAt,
       completedAt: job.completedAt,
       error: job.error,
-      downloadUrl: job.status === 'completed' ? `/api/renders/${job.id}/file` : null,
+      downloadUrl: job.status === 'completed'
+        ? job.preview
+          ? `/api/previews/${job.id}/file`
+          : `/api/renders/${job.id}/file`
+        : null,
     };
   }
 }

@@ -38,7 +38,7 @@ class HttpError extends Error {
   }
 }
 
-function validateRenderRequest(value, config) {
+function validateRenderRequest(value, config, customBackgrounds = null) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new HttpError(400, 'Request body must be a JSON object');
   }
@@ -102,7 +102,7 @@ function validateRenderRequest(value, config) {
   const backgroundId = Object.hasOwn(value, 'backgroundId')
     ? value.backgroundId
     : DEFAULT_BACKGROUND_ID;
-  if (!isBackgroundId(backgroundId)) {
+  if (!isBackgroundId(backgroundId, customBackgrounds)) {
     throw new HttpError(400, 'Invalid backgroundId; expected a supported background ID');
   }
   render.backgroundId = backgroundId;

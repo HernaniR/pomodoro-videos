@@ -290,6 +290,110 @@ fieldset {
   gap: 12px;
 }
 
+.background-upload {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fbfbf7;
+}
+
+.background-upload input[type="file"] {
+  width: 100%;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.secondary-button {
+  min-height: 44px;
+  padding: 0 15px;
+  border: 1px solid #cbd9ce;
+  border-radius: 10px;
+  color: var(--green-dark);
+  background: #eef4ed;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.secondary-button:hover:not(:disabled) {
+  background: #e4eee3;
+}
+
+.secondary-button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.preview-button {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.preview-card {
+  margin-top: 24px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fbfbf8;
+}
+
+.preview-card[hidden],
+#preview-video[hidden] {
+  display: none;
+}
+
+.preview-heading {
+  margin-bottom: 12px;
+}
+
+.preview-heading .eyebrow {
+  margin-bottom: 5px;
+  font-size: 9px;
+}
+
+.preview-heading h2 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 20px;
+  font-weight: 500;
+}
+
+#preview-video {
+  display: block;
+  width: 100%;
+  max-height: 405px;
+  border-radius: 10px;
+  background: #1d2927;
+}
+
+.preview-status {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.background-upload .visual-note,
+.background-upload-status {
+  grid-column: 1 / -1;
+}
+
+.background-upload-status {
+  min-height: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.background-upload-status:empty {
+  display: none;
+}
+
 .background-card {
   min-width: 0;
   cursor: pointer;
@@ -939,7 +1043,8 @@ progress::-moz-progress-bar {
   .color-grid,
   .visual-controls,
   .phase-label-fields,
-  .audio-settings {
+  .audio-settings,
+  .background-upload {
     grid-template-columns: 1fr;
   }
 

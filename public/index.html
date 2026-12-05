@@ -115,6 +115,42 @@
                   role="radiogroup"
                   aria-labelledby="background-label"
                 ></div>
+                <div class="background-upload">
+                  <label class="visual-field">
+                    <span class="field-label">Añadir un fondo</span>
+                    <input
+                      id="background-file"
+                      name="backgroundFile"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      aria-describedby="background-upload-note background-upload-status"
+                    >
+                  </label>
+                  <label class="visual-field">
+                    <span class="field-label">Nombre del fondo</span>
+                    <input
+                      id="background-name"
+                      name="backgroundName"
+                      type="text"
+                      maxlength="40"
+                      autocomplete="off"
+                      placeholder="Mi paisaje"
+                      aria-describedby="background-upload-note"
+                    >
+                  </label>
+                  <button id="background-upload-button" class="secondary-button" type="button">
+                    Guardar fondo
+                  </button>
+                  <p id="background-upload-note" class="visual-note">
+                    JPEG, PNG o WebP; máximo 10 MB, 16 megapíxeles y 20 fondos guardados.
+                  </p>
+                  <p
+                    id="background-upload-status"
+                    class="background-upload-status"
+                    role="status"
+                    aria-live="polite"
+                  ></p>
+                </div>
               </div>
 
               <div id="color-options">
@@ -296,11 +332,32 @@
                 </p>
               </div>
 
+              <button id="preview-button" class="secondary-button preview-button" type="button">
+                Vista previa breve (8 s)
+              </button>
               <button id="submit-button" class="primary-button" type="submit">
                 <span>Generar vídeo</span>
                 <span class="button-arrow" aria-hidden="true">↗</span>
               </button>
             </fieldset>
+            <section id="preview-panel" class="preview-card" aria-labelledby="preview-title" hidden>
+              <div class="preview-heading">
+                <div>
+                  <p class="eyebrow">MUESTRA VISUAL</p>
+                  <h2 id="preview-title">Vista previa de tu diseño</h2>
+                </div>
+              </div>
+              <video
+                id="preview-video"
+                controls
+                loop
+                playsinline
+                preload="metadata"
+              ></video>
+              <p id="preview-status" class="preview-status" role="status" aria-live="polite">
+                Muestra 4 segundos de cada fase con cuenta atrás acelerada y el audio seleccionado.
+              </p>
+            </section>
           </form>
 
           <section class="progress-card" aria-labelledby="progress-title">

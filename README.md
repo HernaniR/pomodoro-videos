@@ -4,6 +4,10 @@ Generador local de vídeos Pomodoro para YouTube. El motor produce un MP4 H.264
 con bloques de trabajo y descanso, contador regresivo y fondos visuales
 predefinidos, además del fondo sólido configurable original. Se puede añadir
 una pista ambiental AAC opcional; por defecto, el vídeo sigue siendo silencioso.
+También se pueden subir fondos JPEG, PNG o WebP desde la interfaz; se guardan
+localmente para volver a usarlos y no se incluyen en Git.
+Antes del render completo se puede generar y reproducir un clip visual breve
+para comprobar el fondo, la composición y las animaciones.
 Los avisos sintéticos diferenciados entre fases son opcionales, con volumen
 independiente de la pista ambiental, y vienen desactivados.
 El estilo visual puede elegirse entre Clásico, Tarjeta suave, Editorial y
@@ -118,6 +122,13 @@ predeterminado para conservar el comportamiento actual. Los estilos son
 `timerSize` es un porcentaje entre 70 y 150. Las etiquetas admiten de 1 a 16 letras,
 números, espacios, guiones o guiones bajos. El volumen de audio es un número
 entre `0` y `1`. No se aceptan rutas de imagen o audio ni filtros FFmpeg.
+Los fondos personales reciben un ID opaco generado por el servidor, igual que
+los fondos predefinidos; pueden volver a usarse en la interfaz, la API y el CLI.
+Se admiten JPEG, PNG y WebP de hasta 10 MB, con dimensiones de al menos 64×64,
+hasta 7680×4320 y un máximo de 16 megapíxeles. Se pueden guardar hasta 20
+imágenes, con nombres de 1 a 40 letras, números, espacios, paréntesis o
+guiones. El servidor comprueba la firma y los metadatos de cada imagen con
+`ffprobe`; no acepta rutas ni contenido FFmpeg del cliente.
 `phaseChimesEnabled` activa avisos breves al cambiar de fase y está
 desactivado por defecto; `phaseChimeVolume` ajusta su volumen de `0` a `1`,
 independientemente de `audioVolume`. Los tonos se generan con FFmpeg, se mezclan
@@ -130,12 +141,12 @@ se incluye el descanso del último ciclo. La interfaz web propone 4 ciclos. La
 API y el CLI conservan la compatibilidad anterior: si se omite `cycleCount`,
 generan un ciclo.
 
-El estilo `focus-ring` (Anillo de enfoque) usa una composición azul noche con
-un aro cuyo arco de progreso se vacía durante cada cuenta atrás y vuelve a
-llenarse al iniciar el descanso. Este estilo mantiene el fondo y los colores
-propios de su diseño; la selección de fondo, los colores originales y la
-posición del contador no aplican. Se pueden ajustar el tamaño y la tipografía
-del contador, así como la visibilidad y el texto de las etiquetas.
+El estilo `focus-ring` (Anillo de enfoque) mantiene la composición de anillo y
+textos, y aplica el fondo elegido en Apariencia. Con «Colores originales», los
+colores de trabajo y descanso configuran el fondo de cada fase; también se
+puede elegir cualquiera de los fondos predefinidos o guardados. Se pueden ajustar
+el tamaño y la tipografía del contador, así como la visibilidad y el texto de
+las etiquetas; la posición del contador no aplica a esta composición.
 
 Los niveles `subtle` y `dynamic` desplazan lentamente los fondos de imagen y
 aplican un fundido suave entre trabajo y descanso. Los fondos de color sólido
@@ -146,9 +157,25 @@ permanecen estáticos, pero conservan el fundido. Si no se envía
 
 - `GET /api/config`: opciones públicas predeterminadas y catálogos de fondos,
   audio, niveles de animación, estilos, fuentes y posiciones.
+- `POST /api/previews`: genera un clip de 8 segundos a baja resolución con las
+  opciones visuales del formulario. Muestra 4 segundos de trabajo y 4 de
+  descanso con una cuenta atrás acelerada; usa la pista ambiental y los avisos
+  seleccionados en el formulario. Si no se selecciona audio ni avisos, sigue
+  siendo silencioso.
+- `GET /api/previews/<id>`: consulta el estado y progreso del clip.
+- `GET /api/previews/<id>/file`: reproduce el MP4 temporal; admite rangos de
+  bytes para permitir el control de reproducción. El archivo se elimina tras
+  10 minutos.
+- `POST /api/backgrounds?label=<nombre>`: guarda una imagen JPEG, PNG o WebP
+  enviada como cuerpo binario y responde con el ID, nombre, dimensiones y URL
+  local de vista previa. Respeta las comprobaciones locales de `Host` y
+  `Origin`; el nombre se valida y la ruta nunca se recibe del navegador.
+- `GET /api/backgrounds/<id>/preview`: sirve la vista previa de un fondo
+  personal existente; no expone una ruta de archivos genérica.
 - `POST /api/renders`: inicia un trabajo y devuelve `202` con su identificador.
   Acepta un JSON opcional con las duraciones, colores y un `backgroundId`
-  permitido, además de `animationLevelId`, otras opciones visuales,
+  del catálogo predefinido o de fondos guardados, además de `animationLevelId`
+  y otras opciones visuales,
   `audioTrackId`, `audioVolume`, `phaseChimesEnabled`, `phaseChimeVolume` y
   `cycleCount` (entero de 1 a 12).
   Omitir las nuevas opciones mantiene los valores predeterminados y la
@@ -158,18 +185,26 @@ permanecen estáticos, pero conservan el fundido. Si no se envía
 - `GET /api/renders/<id>/file`: descarga el MP4 si el trabajo terminó.
 
 El servidor acepta únicamente el host local `127.0.0.1` en su puerto de escucha.
-Para `POST /api/renders`, también valida `Origin` cuando está presente; los
-clientes CLI pueden omitirlo.
+Para `POST /api/renders`, `POST /api/previews` y `POST /api/backgrounds`, también
+valida `Origin` cuando está presente; los clientes CLI pueden omitirlo.
 
 Solo se permite un render simultáneo; una petición concurrente devuelve `409`.
 Los trabajos y el progreso se guardan en memoria y se pierden al reiniciar el
 servidor.
 
-Las vistas previas de los fondos están en `public/backgrounds/`. El servidor
-solo publica los tipos estáticos permitidos dentro de `public/`; las rutas de
-FFmpeg se resuelven desde catálogos controlados, no desde datos del cliente. La
-pista original generada localmente se guarda en `assets/audio/` y no se sirve
-como archivo estático.
+Las vistas previas de fondos predefinidos están en `public/backgrounds/`. Los
+fondos personales y su catálogo se guardan en `data/backgrounds/`, fuera de
+`public/` y excluidos de Git; solo se sirven mediante
+`GET /api/backgrounds/<id>/preview`, con un ID conocido y una ruta comprobada
+que permanece bajo el directorio de datos. El servidor solo publica imágenes
+JPEG, PNG y WebP del catálogo y resuelve las rutas de FFmpeg por ID validado,
+nunca por una ruta recibida del cliente. La pista original generada localmente
+se guarda en `assets/audio/` y no se sirve como archivo estático.
+
+Las imágenes subidas las aporta el usuario. Antes de usarlas o distribuir los
+vídeos, asegúrate de contar con los derechos y licencias necesarios para las
+imágenes y su uso comercial; la aplicación no verifica esos derechos ni añade
+material de terceros.
 
 La pista «Brisa ambiental» se sintetizó con fuentes de ruido y tonos de FFmpeg;
 no usa grabaciones, composiciones comerciales ni servicios externos. No se
