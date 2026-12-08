@@ -11,9 +11,11 @@ const DEFAULT_FOCUS_RING_COLORS = Object.freeze({
   timer: '#F4F6FA',
   progress: '#F49443',
   track: '#354963',
+  disc: '#1C3049',
   phaseLabel: '#A9C3E2',
   infoText: '#B8CBE2',
 });
+const DEFAULT_FOCUS_RING_DISC_TRANSPARENT = false;
 
 const VISUAL_STYLES = Object.freeze([
   {
@@ -148,6 +150,7 @@ function listTimerPositions() {
 module.exports = {
   DEFAULT_BREAK_LABEL,
   DEFAULT_FOCUS_RING_COLORS,
+  DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
   DEFAULT_FONT_ID,
   DEFAULT_SHOW_PHASE_LABELS,
   DEFAULT_TIMER_POSITION,

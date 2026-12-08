@@ -43,6 +43,7 @@ const {
 const {
   DEFAULT_BREAK_LABEL,
   DEFAULT_FOCUS_RING_COLORS,
+  DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
   DEFAULT_FONT_ID,
   DEFAULT_SHOW_PHASE_LABELS,
   DEFAULT_TIMER_POSITION,
@@ -184,6 +185,7 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
       fontId: DEFAULT_FONT_ID,
       showPhaseLabels: DEFAULT_SHOW_PHASE_LABELS,
       focusRingColors: DEFAULT_FOCUS_RING_COLORS,
+      focusRingDiscTransparent: DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
       workLabel: DEFAULT_WORK_LABEL,
       breakLabel: DEFAULT_BREAK_LABEL,
     },
@@ -240,13 +242,22 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
   assert.deepEqual(
     validateRenderRequest({
       visualStyleId: 'focus-ring',
-      focusRingColors: { timer: '#123456', progress: '#c86432' },
+      focusRingColors: { timer: '#123456', progress: '#c86432', disc: '#785634' },
+      focusRingDiscTransparent: true,
     }, config).focusRingColors,
     {
       ...DEFAULT_FOCUS_RING_COLORS,
       timer: '#123456',
       progress: '#C86432',
+      disc: '#785634',
     },
+  );
+  assert.equal(
+    validateRenderRequest({
+      visualStyleId: 'focus-ring',
+      focusRingDiscTransparent: true,
+    }, config).focusRingDiscTransparent,
+    true,
   );
   assert.equal(validateRenderRequest({ timerSize: MIN_TIMER_SIZE }, config).timerSize, MIN_TIMER_SIZE);
   assert.equal(validateRenderRequest({ timerSize: MAX_TIMER_SIZE }, config).timerSize, MAX_TIMER_SIZE);
@@ -295,6 +306,8 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
     { visualStyleId: 'focus-ring', focusRingColors: { timer: 'red' } },
     { visualStyleId: 'focus-ring', focusRingColors: { unknown: '#123456' } },
     { visualStyleId: 'editorial', focusRingColors: { timer: '#123456' } },
+    { visualStyleId: 'focus-ring', focusRingDiscTransparent: 'true' },
+    { visualStyleId: 'editorial', focusRingDiscTransparent: true },
     { showPhaseLabels: 'false' },
     { workLabel: "WORK':drawbox=x=0" },
     { breakLabel: '%{metadata\\:title}' },
@@ -639,13 +652,18 @@ test('generates a short preview with configured audio and playable MP4 output', 
     workSeconds: 1500,
     breakSeconds: 300,
     visualStyleId: 'focus-ring',
+    focusRingColors: { ...DEFAULT_FOCUS_RING_COLORS, disc: '#785634' },
+    focusRingDiscTransparent: true,
   });
   assert.equal(previewSettings.width, 640);
   assert.equal(previewSettings.height, 360);
   assert.equal(previewSettings.fps, 15);
   assert.equal(previewSettings.workSeconds, 4);
   assert.equal(previewSettings.previewWorkSeconds, 1500);
+  assert.deepEqual(previewSettings.focusRingColors.disc, '#785634');
+  assert.equal(previewSettings.focusRingDiscTransparent, true);
   assert.match(buildFilterGraph(previewSettings), /4-floor\(t\)/);
+  assert.match(buildFilterGraph(previewSettings), /a='gte\(/);
   assert.match(buildFilterGraph(previewSettings), /fontcolor=0xF4F6FA/);
   assert.match(buildFilterGraph(previewSettings), /fontcolor=0xA9C3E2/);
   const previewWithSound = createPreviewRender({

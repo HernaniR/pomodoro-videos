@@ -13,6 +13,7 @@ const {
 const {
   DEFAULT_BREAK_LABEL,
   DEFAULT_FOCUS_RING_COLORS,
+  DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
   DEFAULT_FONT_ID,
   DEFAULT_SHOW_PHASE_LABELS,
   DEFAULT_TIMER_POSITION,
@@ -64,6 +65,7 @@ function validateRenderRequest(value, config, customBackgrounds = null) {
     'workLabel',
     'breakLabel',
     'focusRingColors',
+    'focusRingDiscTransparent',
   ]);
   for (const key of Object.keys(value)) {
     if (!allowedKeys.has(key)) {
@@ -201,9 +203,17 @@ function validateRenderRequest(value, config, customBackgrounds = null) {
   const focusRingColors = Object.hasOwn(value, 'focusRingColors')
     ? value.focusRingColors
     : {};
-  if (Object.hasOwn(value, 'focusRingColors') && visualStyleId !== 'focus-ring') {
-    throw new HttpError(400, 'focusRingColors can only be used with focus-ring');
+  const focusRingDiscTransparent = Object.hasOwn(value, 'focusRingDiscTransparent')
+    ? value.focusRingDiscTransparent
+    : DEFAULT_FOCUS_RING_DISC_TRANSPARENT;
+  if (typeof focusRingDiscTransparent !== 'boolean') {
+    throw new HttpError(400, 'Invalid focusRingDiscTransparent; expected a boolean');
   }
+  if ((Object.hasOwn(value, 'focusRingColors') || Object.hasOwn(value, 'focusRingDiscTransparent'))
+    && visualStyleId !== 'focus-ring') {
+    throw new HttpError(400, 'Focus ring colors and transparency require focus-ring');
+  }
+  render.focusRingDiscTransparent = focusRingDiscTransparent;
   if (!focusRingColors || typeof focusRingColors !== 'object' || Array.isArray(focusRingColors)) {
     throw new HttpError(400, 'Invalid focusRingColors; expected a color object');
   }

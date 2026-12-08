@@ -15,6 +15,7 @@ const { DEFAULT_API_CYCLE_COUNT } = require('./cycles');
 const {
   DEFAULT_BREAK_LABEL,
   DEFAULT_FOCUS_RING_COLORS,
+  DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
   DEFAULT_FONT_ID,
   DEFAULT_SHOW_PHASE_LABELS,
   DEFAULT_TIMER_POSITION,
@@ -29,7 +30,6 @@ const {
 const AUDIO_FADE_SECONDS = 5;
 const PROGRESS_RING_SUPERSAMPLE = 2;
 const MAX_PROGRESS_RING_SOURCE_SIZE = 1024;
-const PROGRESS_RING_DISC_COLOR = Object.freeze([28, 48, 73]);
 
 function formatColor(color) {
   return `0x${color.slice(1)}`;
@@ -390,6 +390,9 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
   } = options;
   const font = getFont(fontId);
   const focusRingColors = options.focusRingColors ?? DEFAULT_FOCUS_RING_COLORS;
+  const focusRingDiscTransparent = options.focusRingDiscTransparent
+    ?? DEFAULT_FOCUS_RING_DISC_TRANSPARENT;
+  const discColor = colorToRgb(focusRingColors.disc);
   const trackColor = colorToRgb(focusRingColors.track);
   const progressColor = colorToRgb(focusRingColors.progress);
   const ringSize = Math.max(
@@ -427,21 +430,23 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
     `${discChannel}*${discMask}+(${trackChannel}+(${progressChannel}-${trackChannel})*${progressMask})*${ringMask}`
   );
   const ringRed = channelExpression(
-    PROGRESS_RING_DISC_COLOR[0],
+    discColor[0],
     trackColor[0],
     progressColor[0],
   );
   const ringGreen = channelExpression(
-    PROGRESS_RING_DISC_COLOR[1],
+    discColor[1],
     trackColor[1],
     progressColor[1],
   );
   const ringBlue = channelExpression(
-    PROGRESS_RING_DISC_COLOR[2],
+    discColor[2],
     trackColor[2],
     progressColor[2],
   );
-  const ringAlpha = `lte(${radiusSquared}\\,${outerRadiusSquared})*255`;
+  const ringAlpha = focusRingDiscTransparent
+    ? `${ringMask}*255`
+    : `lte(${radiusSquared}\\,${outerRadiusSquared})*255`;
   const ringName = `${outputName}ring`;
   const baseName = `${outputName}base`;
   const sceneName = `${outputName}scene`;
@@ -597,6 +602,7 @@ function buildFilterGraph(render, customBackgrounds = null) {
     animationLevelId,
     visualStyleId: render.visualStyleId,
     focusRingColors: render.focusRingColors,
+    focusRingDiscTransparent: render.focusRingDiscTransparent,
     timerSize: render.timerSize,
     timerPosition: render.timerPosition,
     fontId: render.fontId,

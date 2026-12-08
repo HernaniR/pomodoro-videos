@@ -32,6 +32,7 @@ const {
 const {
   DEFAULT_BREAK_LABEL,
   DEFAULT_FOCUS_RING_COLORS,
+  DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
   DEFAULT_FONT_ID,
   DEFAULT_SHOW_PHASE_LABELS,
   DEFAULT_TIMER_POSITION,
@@ -348,6 +349,7 @@ function createHttpServer({ config, jobs, logger, customBackgrounds = null }) {
           defaultTimerPosition: DEFAULT_TIMER_POSITION,
           defaultShowPhaseLabels: DEFAULT_SHOW_PHASE_LABELS,
           defaultFocusRingColors: DEFAULT_FOCUS_RING_COLORS,
+          defaultFocusRingDiscTransparent: DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
           defaultWorkLabel: DEFAULT_WORK_LABEL,
           defaultBreakLabel: DEFAULT_BREAK_LABEL,
         });

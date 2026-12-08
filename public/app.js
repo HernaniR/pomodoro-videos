@@ -34,10 +34,12 @@ const phaseLabelFields = document.querySelector('#phase-label-fields');
 const workLabelInput = document.querySelector('#work-label');
 const breakLabelInput = document.querySelector('#break-label');
 const focusRingColorsPanel = document.querySelector('#focus-ring-colors');
+const focusRingDiscTransparentInput = document.querySelector('#focus-ring-disc-transparent');
 const focusRingColorInputs = {
   timer: document.querySelector('#focus-ring-timer-color'),
   progress: document.querySelector('#focus-ring-progress-color'),
   track: document.querySelector('#focus-ring-track-color'),
+  disc: document.querySelector('#focus-ring-disc-color'),
   phaseLabel: document.querySelector('#focus-ring-phase-label-color'),
   infoText: document.querySelector('#focus-ring-info-text-color'),
 };
@@ -313,6 +315,7 @@ function updateVisualControls() {
     .querySelector('input[name="visualStyleId"]:checked');
   timerPositionField.hidden = selectedStyle?.dataset.supportsTimerPosition !== 'true';
   focusRingColorsPanel.hidden = selectedStyle?.value !== 'focus-ring';
+  focusRingColorInputs.disc.disabled = focusRingDiscTransparentInput.checked;
   phaseLabelFields.hidden = !showLabels;
   workLabelInput.disabled = !showLabels;
   breakLabelInput.disabled = !showLabels;
@@ -445,8 +448,9 @@ async function loadConfig() {
       || config.defaultTimerSize > config.maxTimerSize
       || typeof config.defaultTimerPosition !== 'string'
       || typeof config.defaultShowPhaseLabels !== 'boolean'
+      || typeof config.defaultFocusRingDiscTransparent !== 'boolean'
       || !config.defaultFocusRingColors
-      || ['timer', 'progress', 'track', 'phaseLabel', 'infoText']
+      || ['timer', 'progress', 'track', 'disc', 'phaseLabel', 'infoText']
         .some((key) => typeof config.defaultFocusRingColors[key] !== 'string'
           || !/^#[\da-fA-F]{6}$/.test(config.defaultFocusRingColors[key]))
       || typeof config.defaultWorkLabel !== 'string'
@@ -492,6 +496,7 @@ async function loadConfig() {
     for (const [key, input] of Object.entries(focusRingColorInputs)) {
       input.value = config.defaultFocusRingColors[key];
     }
+    focusRingDiscTransparentInput.checked = config.defaultFocusRingDiscTransparent;
     workLabelInput.value = config.defaultWorkLabel;
     breakLabelInput.value = config.defaultBreakLabel;
     audioVolumeInput.value = String(Math.round(config.defaultAudioVolume * 100));
@@ -576,6 +581,7 @@ visualStyleOptions.addEventListener('change', () => {
   updateAppearanceOptions();
   updateVisualControls();
 });
+focusRingDiscTransparentInput.addEventListener('change', updateVisualControls);
 workColorInput.addEventListener('input', updateAppearanceOptions);
 breakColorInput.addEventListener('input', updateAppearanceOptions);
 timerSizeInput.addEventListener('input', updateVisualControls);
@@ -671,6 +677,7 @@ function buildRenderPayload() {
     payload.focusRingColors = Object.fromEntries(
       Object.entries(focusRingColorInputs).map(([key, input]) => [key, input.value]),
     );
+    payload.focusRingDiscTransparent = focusRingDiscTransparentInput.checked;
   }
   if (payload.backgroundId === 'solid') {
     payload.workColor = workColorInput.value;
