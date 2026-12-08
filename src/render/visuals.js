@@ -7,6 +7,13 @@ const DEFAULT_WORK_LABEL = 'WORK';
 const DEFAULT_BREAK_LABEL = 'BREAK';
 const MIN_TIMER_SIZE = 70;
 const MAX_TIMER_SIZE = 150;
+const DEFAULT_FOCUS_RING_COLORS = Object.freeze({
+  timer: '#F4F6FA',
+  progress: '#F49443',
+  track: '#354963',
+  phaseLabel: '#A9C3E2',
+  infoText: '#B8CBE2',
+});
 
 const VISUAL_STYLES = Object.freeze([
   {
@@ -140,6 +147,7 @@ function listTimerPositions() {
 
 module.exports = {
   DEFAULT_BREAK_LABEL,
+  DEFAULT_FOCUS_RING_COLORS,
   DEFAULT_FONT_ID,
   DEFAULT_SHOW_PHASE_LABELS,
   DEFAULT_TIMER_POSITION,

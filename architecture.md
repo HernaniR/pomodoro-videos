@@ -330,7 +330,9 @@ predeterminada es `none`; el volumen predeterminado es `0.6`. Los campos
 visuales opcionales son `visualStyleId` (`classic`, `soft-card`, `editorial`,
 `focus-ring`, `horizon`), `timerSize` (entero de 70 a 150),
 `timerPosition` (`center`, `top`, `bottom`), `fontId` (`sans`,
-`serif`, `mono`), `showPhaseLabels` (booleano), `workLabel` y `breakLabel`
+`serif`, `mono`), `focusRingColors` (objeto opcional con colores hexadecimales
+para `timer`, `progress`, `track`, `phaseLabel` e `infoText`), `showPhaseLabels`
+(booleano), `workLabel` y `breakLabel`
 (entre 1 y 16 letras, números, espacios, guiones o guiones bajos). Sus valores
 predeterminados mantienen el aspecto original. Los tiempos son enteros de 1 a
 1500/300 segundos; los colores son valores `#RRGGBB`. Resolución, FPS, encoders,

@@ -33,6 +33,14 @@ const showPhaseLabelsInput = document.querySelector('#show-phase-labels');
 const phaseLabelFields = document.querySelector('#phase-label-fields');
 const workLabelInput = document.querySelector('#work-label');
 const breakLabelInput = document.querySelector('#break-label');
+const focusRingColorsPanel = document.querySelector('#focus-ring-colors');
+const focusRingColorInputs = {
+  timer: document.querySelector('#focus-ring-timer-color'),
+  progress: document.querySelector('#focus-ring-progress-color'),
+  track: document.querySelector('#focus-ring-track-color'),
+  phaseLabel: document.querySelector('#focus-ring-phase-label-color'),
+  infoText: document.querySelector('#focus-ring-info-text-color'),
+};
 const audioTrackSelect = document.querySelector('#audio-track');
 const audioVolumeInput = document.querySelector('#audio-volume');
 const audioVolumeValue = document.querySelector('#audio-volume-value');
@@ -304,6 +312,7 @@ function updateVisualControls() {
   const selectedStyle = visualStyleOptions
     .querySelector('input[name="visualStyleId"]:checked');
   timerPositionField.hidden = selectedStyle?.dataset.supportsTimerPosition !== 'true';
+  focusRingColorsPanel.hidden = selectedStyle?.value !== 'focus-ring';
   phaseLabelFields.hidden = !showLabels;
   workLabelInput.disabled = !showLabels;
   breakLabelInput.disabled = !showLabels;
@@ -436,6 +445,10 @@ async function loadConfig() {
       || config.defaultTimerSize > config.maxTimerSize
       || typeof config.defaultTimerPosition !== 'string'
       || typeof config.defaultShowPhaseLabels !== 'boolean'
+      || !config.defaultFocusRingColors
+      || ['timer', 'progress', 'track', 'phaseLabel', 'infoText']
+        .some((key) => typeof config.defaultFocusRingColors[key] !== 'string'
+          || !/^#[\da-fA-F]{6}$/.test(config.defaultFocusRingColors[key]))
       || typeof config.defaultWorkLabel !== 'string'
       || typeof config.defaultBreakLabel !== 'string') {
       throw new Error('La configuración recibida no tiene el formato esperado.');
@@ -476,6 +489,9 @@ async function loadConfig() {
     timerSizeInput.max = String(config.maxTimerSize);
     timerSizeInput.value = String(config.defaultTimerSize);
     showPhaseLabelsInput.checked = config.defaultShowPhaseLabels;
+    for (const [key, input] of Object.entries(focusRingColorInputs)) {
+      input.value = config.defaultFocusRingColors[key];
+    }
     workLabelInput.value = config.defaultWorkLabel;
     breakLabelInput.value = config.defaultBreakLabel;
     audioVolumeInput.value = String(Math.round(config.defaultAudioVolume * 100));
@@ -634,13 +650,15 @@ async function pollRender(jobId) {
 }
 
 function buildRenderPayload() {
+  const visualStyleId = visualStyleOptions
+    .querySelector('input[name="visualStyleId"]:checked')?.value;
   const payload = {
     workSeconds: Number(workMinutesInput.value) * 60,
     breakSeconds: Number(breakMinutesInput.value) * 60,
     cycleCount: Number(cycleCountInput.value),
     backgroundId: backgroundOptions.querySelector('input[name="backgroundId"]:checked')?.value,
     animationLevelId: animationLevelSelect.value,
-    visualStyleId: visualStyleOptions.querySelector('input[name="visualStyleId"]:checked')?.value,
+    visualStyleId,
     timerSize: Number(timerSizeInput.value),
     timerPosition: timerPositionSelect.value,
     fontId: fontSelect.value,
@@ -649,6 +667,11 @@ function buildRenderPayload() {
     phaseChimesEnabled: phaseChimesEnabledInput.checked,
     phaseChimeVolume: Number(phaseChimeVolumeInput.value) / 100,
   };
+  if (visualStyleId === 'focus-ring') {
+    payload.focusRingColors = Object.fromEntries(
+      Object.entries(focusRingColorInputs).map(([key, input]) => [key, input.value]),
+    );
+  }
   if (payload.backgroundId === 'solid') {
     payload.workColor = workColorInput.value;
     payload.breakColor = breakColorInput.value;

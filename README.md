@@ -149,6 +149,11 @@ colores de trabajo y descanso configuran el fondo de cada fase; también se
 puede elegir cualquiera de los fondos predefinidos o guardados. Se pueden ajustar
 el tamaño y la tipografía del contador, así como la visibilidad y el texto de
 las etiquetas; la posición del contador no aplica a esta composición.
+Al seleccionar Anillo de enfoque se pueden personalizar los colores del
+temporizador y sus duraciones, el progreso del aro, la pista vacía, la etiqueta
+de fase y los textos informativos. El color del progreso también se aplica al
+acento «POMODORO». La paleta es compartida por trabajo y descanso; el disco
+interior conserva su color para mantener el contraste.
 
 La apariencia `alpine-mist` ofrece ilustraciones vectoriales propias y una
 imagen de render distinta para trabajo y descanso. La composición `horizon`

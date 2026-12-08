@@ -745,6 +745,20 @@ fieldset {
   gap: 16px;
 }
 
+.focus-ring-color-panel {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid #e8ebe6;
+  border-radius: 12px;
+  background: #f8f9f6;
+}
+
+.focus-ring-color-panel[hidden] {
+  display: none;
+}
+
 .visual-field {
   display: grid;
   min-width: 0;

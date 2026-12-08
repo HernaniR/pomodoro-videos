@@ -14,6 +14,7 @@ const {
 const { DEFAULT_API_CYCLE_COUNT } = require('./cycles');
 const {
   DEFAULT_BREAK_LABEL,
+  DEFAULT_FOCUS_RING_COLORS,
   DEFAULT_FONT_ID,
   DEFAULT_SHOW_PHASE_LABELS,
   DEFAULT_TIMER_POSITION,
@@ -28,14 +29,18 @@ const {
 const AUDIO_FADE_SECONDS = 5;
 const PROGRESS_RING_SUPERSAMPLE = 2;
 const MAX_PROGRESS_RING_SOURCE_SIZE = 1024;
-const PROGRESS_RING_COLORS = Object.freeze({
-  disc: [28, 48, 73],
-  track: [53, 73, 99],
-  progress: [244, 148, 67],
-});
+const PROGRESS_RING_DISC_COLOR = Object.freeze([28, 48, 73]);
 
 function formatColor(color) {
   return `0x${color.slice(1)}`;
+}
+
+function colorToRgb(color) {
+  return [
+    Number.parseInt(color.slice(1, 3), 16),
+    Number.parseInt(color.slice(3, 5), 16),
+    Number.parseInt(color.slice(5, 7), 16),
+  ];
 }
 
 function buildTimerText(durationSeconds) {
@@ -384,6 +389,9 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
     breakLabel = DEFAULT_BREAK_LABEL,
   } = options;
   const font = getFont(fontId);
+  const focusRingColors = options.focusRingColors ?? DEFAULT_FOCUS_RING_COLORS;
+  const trackColor = colorToRgb(focusRingColors.track);
+  const progressColor = colorToRgb(focusRingColors.progress);
   const ringSize = Math.max(
     2,
     Math.floor(Math.min(height * 0.64, width * 0.4) / 2) * 2,
@@ -419,19 +427,19 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
     `${discChannel}*${discMask}+(${trackChannel}+(${progressChannel}-${trackChannel})*${progressMask})*${ringMask}`
   );
   const ringRed = channelExpression(
-    PROGRESS_RING_COLORS.disc[0],
-    PROGRESS_RING_COLORS.track[0],
-    PROGRESS_RING_COLORS.progress[0],
+    PROGRESS_RING_DISC_COLOR[0],
+    trackColor[0],
+    progressColor[0],
   );
   const ringGreen = channelExpression(
-    PROGRESS_RING_COLORS.disc[1],
-    PROGRESS_RING_COLORS.track[1],
-    PROGRESS_RING_COLORS.progress[1],
+    PROGRESS_RING_DISC_COLOR[1],
+    trackColor[1],
+    progressColor[1],
   );
   const ringBlue = channelExpression(
-    PROGRESS_RING_COLORS.disc[2],
-    PROGRESS_RING_COLORS.track[2],
-    PROGRESS_RING_COLORS.progress[2],
+    PROGRESS_RING_DISC_COLOR[2],
+    trackColor[2],
+    progressColor[2],
   );
   const ringAlpha = `lte(${radiusSquared}\\,${outerRadiusSquared})*255`;
   const ringName = `${outputName}ring`;
@@ -465,15 +473,15 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
 
   if (showPhaseLabels) {
     textFilters.push(
-      `drawtext=font='${font.family}':text='${phaseLabel}':fontcolor=0xA9C3E2:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${ringX + ringSize / 2}-text_w/2:y=${ringY + ringSize * 0.62}`,
+      `drawtext=font='${font.family}':text='${phaseLabel}':fontcolor=${formatColor(focusRingColors.phaseLabel)}:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${ringX + ringSize / 2}-text_w/2:y=${ringY + ringSize * 0.62}`,
     );
   }
   textFilters.push(
-    `drawtext=font='${font.family}':text='${timerText}':fontcolor=0xF4F6FA:fontsize=${timerFontSize}:x=${ringX + ringSize / 2}-text_w/2:y=${timerY}`,
-    `drawtext=font='${font.family}':text='P O M O D O R O':fontcolor=0xF49443:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${durationTextX}:y=${Math.round(height * 0.31)}`,
-    `drawtext=font='${font.family}':text='${durationText}':fontcolor=0xF4F6FA:fontsize=${durationTextFontSize}:x=${durationTextX}:y=${Math.round(height * 0.405)}`,
-    `drawtext=font='${font.family}':text='${workDurationText}${workSeconds % 60 === 0 ? ' min' : ''} focus':fontcolor=0xB8CBE2:fontsize=${Math.max(1, Math.round(height * 0.044))}:x=${Math.round(width * 0.515)}:y=${Math.round(height * 0.58)}`,
-    `drawtext=font='${font.family}':text='${breakDurationText}${breakSeconds % 60 === 0 ? ' min' : ''} break':fontcolor=0xB8CBE2:fontsize=${Math.max(1, Math.round(height * 0.044))}:x=${Math.round(width * 0.515)}:y=${Math.round(height * 0.64)}`,
+    `drawtext=font='${font.family}':text='${timerText}':fontcolor=${formatColor(focusRingColors.timer)}:fontsize=${timerFontSize}:x=${ringX + ringSize / 2}-text_w/2:y=${timerY}`,
+    `drawtext=font='${font.family}':text='P O M O D O R O':fontcolor=${formatColor(focusRingColors.progress)}:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${durationTextX}:y=${Math.round(height * 0.31)}`,
+    `drawtext=font='${font.family}':text='${durationText}':fontcolor=${formatColor(focusRingColors.timer)}:fontsize=${durationTextFontSize}:x=${durationTextX}:y=${Math.round(height * 0.405)}`,
+    `drawtext=font='${font.family}':text='${workDurationText}${workSeconds % 60 === 0 ? ' min' : ''} focus':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${Math.max(1, Math.round(height * 0.044))}:x=${Math.round(width * 0.515)}:y=${Math.round(height * 0.58)}`,
+    `drawtext=font='${font.family}':text='${breakDurationText}${breakSeconds % 60 === 0 ? ' min' : ''} break':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${Math.max(1, Math.round(height * 0.044))}:x=${Math.round(width * 0.515)}:y=${Math.round(height * 0.64)}`,
   );
 
   return [
@@ -588,6 +596,7 @@ function buildFilterGraph(render, customBackgrounds = null) {
     fps: render.fps,
     animationLevelId,
     visualStyleId: render.visualStyleId,
+    focusRingColors: render.focusRingColors,
     timerSize: render.timerSize,
     timerPosition: render.timerPosition,
     fontId: render.fontId,

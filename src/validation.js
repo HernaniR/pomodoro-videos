@@ -12,6 +12,7 @@ const {
 } = require('./render/audio');
 const {
   DEFAULT_BREAK_LABEL,
+  DEFAULT_FOCUS_RING_COLORS,
   DEFAULT_FONT_ID,
   DEFAULT_SHOW_PHASE_LABELS,
   DEFAULT_TIMER_POSITION,
@@ -62,6 +63,7 @@ function validateRenderRequest(value, config, customBackgrounds = null) {
     'showPhaseLabels',
     'workLabel',
     'breakLabel',
+    'focusRingColors',
   ]);
   for (const key of Object.keys(value)) {
     if (!allowedKeys.has(key)) {
@@ -195,6 +197,34 @@ function validateRenderRequest(value, config, customBackgrounds = null) {
     throw new HttpError(400, 'Invalid showPhaseLabels; expected a boolean');
   }
   render.showPhaseLabels = showPhaseLabels;
+
+  const focusRingColors = Object.hasOwn(value, 'focusRingColors')
+    ? value.focusRingColors
+    : {};
+  if (Object.hasOwn(value, 'focusRingColors') && visualStyleId !== 'focus-ring') {
+    throw new HttpError(400, 'focusRingColors can only be used with focus-ring');
+  }
+  if (!focusRingColors || typeof focusRingColors !== 'object' || Array.isArray(focusRingColors)) {
+    throw new HttpError(400, 'Invalid focusRingColors; expected a color object');
+  }
+  const focusRingColorKeys = new Set(Object.keys(DEFAULT_FOCUS_RING_COLORS));
+  for (const key of Object.keys(focusRingColors)) {
+    if (!focusRingColorKeys.has(key)) {
+      throw new HttpError(400, `Unsupported focus ring color: ${key}`);
+    }
+  }
+  render.focusRingColors = Object.fromEntries(
+    Object.entries(DEFAULT_FOCUS_RING_COLORS).map(([key, defaultColor]) => {
+      const color = Object.hasOwn(focusRingColors, key) ? focusRingColors[key] : defaultColor;
+      if (typeof color !== 'string' || !/^#[\da-fA-F]{6}$/.test(color)) {
+        throw new HttpError(
+          400,
+          `Invalid focusRingColors.${key}; expected a six-digit hexadecimal color`,
+        );
+      }
+      return [key, color.toUpperCase()];
+    }),
+  );
 
   for (const [key, defaultValue] of [
     ['workLabel', DEFAULT_WORK_LABEL],

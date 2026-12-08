@@ -31,6 +31,7 @@ const {
 } = require('./render/cycles');
 const {
   DEFAULT_BREAK_LABEL,
+  DEFAULT_FOCUS_RING_COLORS,
   DEFAULT_FONT_ID,
   DEFAULT_SHOW_PHASE_LABELS,
   DEFAULT_TIMER_POSITION,
@@ -346,6 +347,7 @@ function createHttpServer({ config, jobs, logger, customBackgrounds = null }) {
           maxTimerSize: MAX_TIMER_SIZE,
           defaultTimerPosition: DEFAULT_TIMER_POSITION,
           defaultShowPhaseLabels: DEFAULT_SHOW_PHASE_LABELS,
+          defaultFocusRingColors: DEFAULT_FOCUS_RING_COLORS,
           defaultWorkLabel: DEFAULT_WORK_LABEL,
           defaultBreakLabel: DEFAULT_BREAK_LABEL,
         });

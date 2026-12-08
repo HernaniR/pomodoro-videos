@@ -42,6 +42,7 @@ const {
 } = require('../src/render/audio');
 const {
   DEFAULT_BREAK_LABEL,
+  DEFAULT_FOCUS_RING_COLORS,
   DEFAULT_FONT_ID,
   DEFAULT_SHOW_PHASE_LABELS,
   DEFAULT_TIMER_POSITION,
@@ -182,6 +183,7 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
       timerPosition: DEFAULT_TIMER_POSITION,
       fontId: DEFAULT_FONT_ID,
       showPhaseLabels: DEFAULT_SHOW_PHASE_LABELS,
+      focusRingColors: DEFAULT_FOCUS_RING_COLORS,
       workLabel: DEFAULT_WORK_LABEL,
       breakLabel: DEFAULT_BREAK_LABEL,
     },
@@ -235,6 +237,17 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
   assert.equal(customizedVisuals.showPhaseLabels, false);
   assert.equal(customizedVisuals.workLabel, 'ENFOQUE');
   assert.equal(customizedVisuals.breakLabel, 'PAUSA');
+  assert.deepEqual(
+    validateRenderRequest({
+      visualStyleId: 'focus-ring',
+      focusRingColors: { timer: '#123456', progress: '#c86432' },
+    }, config).focusRingColors,
+    {
+      ...DEFAULT_FOCUS_RING_COLORS,
+      timer: '#123456',
+      progress: '#C86432',
+    },
+  );
   assert.equal(validateRenderRequest({ timerSize: MIN_TIMER_SIZE }, config).timerSize, MIN_TIMER_SIZE);
   assert.equal(validateRenderRequest({ timerSize: MAX_TIMER_SIZE }, config).timerSize, MAX_TIMER_SIZE);
   assert.throws(
@@ -278,6 +291,10 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
     { timerSize: '100' },
     { timerPosition: 'left' },
     { fontId: 'Arial' },
+    { visualStyleId: 'focus-ring', focusRingColors: null },
+    { visualStyleId: 'focus-ring', focusRingColors: { timer: 'red' } },
+    { visualStyleId: 'focus-ring', focusRingColors: { unknown: '#123456' } },
+    { visualStyleId: 'editorial', focusRingColors: { timer: '#123456' } },
     { showPhaseLabels: 'false' },
     { workLabel: "WORK':drawbox=x=0" },
     { breakLabel: '%{metadata\\:title}' },
@@ -629,6 +646,8 @@ test('generates a short preview with configured audio and playable MP4 output', 
   assert.equal(previewSettings.workSeconds, 4);
   assert.equal(previewSettings.previewWorkSeconds, 1500);
   assert.match(buildFilterGraph(previewSettings), /4-floor\(t\)/);
+  assert.match(buildFilterGraph(previewSettings), /fontcolor=0xF4F6FA/);
+  assert.match(buildFilterGraph(previewSettings), /fontcolor=0xA9C3E2/);
   const previewWithSound = createPreviewRender({
     ...config.render,
     workSeconds: 1500,
@@ -1171,6 +1190,22 @@ test('renders a progress ring that depletes with each phase countdown', async (t
   assert.match(graph, /T\/4/);
   assert.match(graph, /T\/2/);
   assert.ok(graph.includes("text='0\\:04 / 0\\:02':fontcolor=0xF4F6FA:fontsize="));
+  const customPaletteGraph = buildFilterGraph({
+    ...render,
+    focusRingColors: {
+      timer: '#123456',
+      progress: '#C86432',
+      track: '#102030',
+      phaseLabel: '#ABCDEF',
+      infoText: '#0F1E2D',
+    },
+  });
+  assert.match(customPaletteGraph, /text='%\{eif.*fontcolor=0x123456/);
+  assert.match(customPaletteGraph, /text='WORK':fontcolor=0xABCDEF/);
+  assert.match(customPaletteGraph, /text='P O M O D O R O':fontcolor=0xC86432/);
+  assert.match(customPaletteGraph, /text='0\\:04 \/ 0\\:02':fontcolor=0x123456/);
+  assert.match(customPaletteGraph, /text='0\\:04 focus':fontcolor=0x0F1E2D/);
+  assert.match(customPaletteGraph, /\(16\+\(200-16\)\*/);
   assert.doesNotMatch(graph, /NaN/);
 
   const orangePixelsInRing = (frame) => {
@@ -1502,6 +1537,7 @@ test('API validates JSON, returns progress, and serves only completed output', a
   assert.equal(publicConfig.maxTimerSize, MAX_TIMER_SIZE);
   assert.equal(publicConfig.defaultTimerPosition, DEFAULT_TIMER_POSITION);
   assert.equal(publicConfig.defaultShowPhaseLabels, DEFAULT_SHOW_PHASE_LABELS);
+  assert.deepEqual(publicConfig.defaultFocusRingColors, DEFAULT_FOCUS_RING_COLORS);
   assert.equal(publicConfig.defaultWorkLabel, DEFAULT_WORK_LABEL);
   assert.equal(publicConfig.defaultBreakLabel, DEFAULT_BREAK_LABEL);
 
