@@ -184,7 +184,8 @@ function renderVisualStyles(styles, defaultVisualStyleId) {
     if (typeof style?.id !== 'string'
       || !/^[a-z0-9-]+$/.test(style.id)
       || typeof style.label !== 'string'
-      || typeof style.description !== 'string') {
+      || typeof style.description !== 'string'
+      || typeof style.supportsTimerPosition !== 'boolean') {
       throw new Error('El catálogo de estilos visuales recibido no tiene el formato esperado.');
     }
 
@@ -195,6 +196,7 @@ function renderVisualStyles(styles, defaultVisualStyleId) {
     input.name = 'visualStyleId';
     input.value = style.id;
     input.checked = style.id === defaultVisualStyleId;
+    input.dataset.supportsTimerPosition = String(style.supportsTimerPosition);
 
     const content = document.createElement('span');
     content.className = 'visual-style-card-content';
@@ -217,6 +219,19 @@ function renderVisualStyles(styles, defaultVisualStyleId) {
       durations.textContent = '25 / 5';
       summary.append(heading, durations);
       preview.append(ring, summary);
+    } else if (style.id === 'horizon') {
+      const previewLabel = document.createElement('span');
+      previewLabel.className = 'style-preview-label';
+      previewLabel.textContent = 'WORK · POMODORO STUDIO';
+      const previewTimer = document.createElement('strong');
+      previewTimer.className = 'style-preview-timer';
+      previewTimer.textContent = '25:00';
+      const progress = document.createElement('span');
+      progress.className = 'style-preview-horizon-progress';
+      const caption = document.createElement('span');
+      caption.className = 'style-preview-horizon-caption';
+      caption.textContent = 'Enfoque · Claridad mental';
+      preview.append(previewLabel, previewTimer, progress, caption);
     } else {
       const previewLabel = document.createElement('span');
       previewLabel.className = 'style-preview-label';
@@ -286,9 +301,9 @@ function updateAppearanceOptions() {
 function updateVisualControls() {
   timerSizeValue.textContent = `${timerSizeInput.value}%`;
   const showLabels = showPhaseLabelsInput.checked;
-  const progressRingSelected = visualStyleOptions
-    .querySelector('input[name="visualStyleId"]:checked')?.value === 'focus-ring';
-  timerPositionField.hidden = progressRingSelected;
+  const selectedStyle = visualStyleOptions
+    .querySelector('input[name="visualStyleId"]:checked');
+  timerPositionField.hidden = selectedStyle?.dataset.supportsTimerPosition !== 'true';
   phaseLabelFields.hidden = !showLabels;
   workLabelInput.disabled = !showLabels;
   breakLabelInput.disabled = !showLabels;

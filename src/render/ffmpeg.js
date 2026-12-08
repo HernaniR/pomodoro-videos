@@ -26,6 +26,8 @@ const {
 } = require('./visuals');
 
 const AUDIO_FADE_SECONDS = 5;
+const PROGRESS_RING_SUPERSAMPLE = 2;
+const MAX_PROGRESS_RING_SOURCE_SIZE = 1024;
 const PROGRESS_RING_COLORS = Object.freeze({
   disc: [28, 48, 73],
   track: [53, 73, 99],
@@ -260,8 +262,11 @@ function buildDrawtext(options) {
 function buildPhaseGraph(inputLabel, outputName, options) {
   const parts = getDrawtextParts(options, true);
   const visualStyle = getVisualStyle(options.visualStyleId ?? DEFAULT_VISUAL_STYLE_ID);
-  if (visualStyle.layout === 'progress-ring') {
-    return buildProgressRingPhaseGraph(inputLabel, outputName, options, parts.transitionFilter);
+  const layoutRenderer = visualStyle.layout
+    ? PHASE_LAYOUT_RENDERERS.get(visualStyle.layout)
+    : null;
+  if (layoutRenderer) {
+    return layoutRenderer(inputLabel, outputName, options, parts.transitionFilter);
   }
 
   if (!parts.cardOverlay) {
@@ -287,6 +292,67 @@ function buildPhaseGraph(inputLabel, outputName, options) {
     ].filter(Boolean).join(',')}[${outputName}]`,
   ];
 }
+
+function buildHorizonPhaseGraph(inputLabel, outputName, options, transitionFilter) {
+  const {
+    phase,
+    durationSeconds,
+    timerSeconds = durationSeconds,
+    width,
+    height,
+    fontId = DEFAULT_FONT_ID,
+    timerSize = DEFAULT_TIMER_SIZE,
+    showPhaseLabels = DEFAULT_SHOW_PHASE_LABELS,
+    workLabel = DEFAULT_WORK_LABEL,
+    breakLabel = DEFAULT_BREAK_LABEL,
+  } = options;
+  const visualStyle = getVisualStyle(options.visualStyleId ?? DEFAULT_VISUAL_STYLE_ID);
+  const font = getFont(fontId);
+  const phaseColors = visualStyle.phaseColors[phase];
+  const phaseLabel = phase === 'work' ? workLabel : breakLabel;
+  const timerFontSize = Math.round(height * visualStyle.timerSizeRatio * timerSize / 100);
+  const metadataFontSize = Math.max(1, Math.round(height * 0.017));
+  const subtitleFontSize = Math.max(1, Math.round(height * 0.02));
+  const progressWidth = Math.round(width * 560 / 1920);
+  const progressHeight = Math.max(2, Math.round(height * 4 / 1080));
+  const progressY = Math.round(height * 0.449);
+  const progressX = `(iw-${progressWidth})/2`;
+  const timerText = buildTimerText(timerSeconds);
+  const filters = [];
+
+  if (showPhaseLabels) {
+    filters.push(
+      `drawtext=font='${font.family}':text='${phaseLabel}':fontcolor=${phaseColors.ink}:fontsize=${metadataFontSize}:x=w*0.16:y=h*0.09`,
+    );
+  }
+  filters.push(
+    `drawtext=font='${getFont('mono').family}':text='POMODORO STUDIO':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=(w-text_w)/2:y=h*0.09`,
+    `drawtext=font='${getFont('mono').family}':text='FOCUS SESSION':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=w*0.75:y=h*0.09`,
+    `drawtext=font='${font.family}':text='${timerText}':fontcolor=${phaseColors.ink}:fontsize=${timerFontSize}:x=(w-text_w)/2:y=h*0.16`,
+    `drawbox=x=${progressX}:y=${progressY}:w=${progressWidth}:h=${progressHeight}:color=${phaseColors.track}@0.14:t=fill`,
+    `drawbox=x=${progressX}:y=${progressY}:w='${progressWidth}*(1-t/${durationSeconds})':h=${progressHeight}:color=${phaseColors.accent}:t=fill`,
+    `drawtext=font='${font.family}':text='${phaseColors.subtitle}':fontcolor=${phaseColors.muted}:fontsize=${subtitleFontSize}:x=(w-text_w)/2:y=h*0.48`,
+  );
+
+  return [
+    `[${inputLabel}]${[
+      buildBackgroundFilters({
+        imageBackground: options.imageBackground,
+        animationLevel: getAnimationLevel(options.animationLevelId ?? DEFAULT_ANIMATION_LEVEL_ID),
+        width,
+        height,
+      }),
+      ...filters,
+      transitionFilter,
+      options.imageBackground ? 'format=yuv420p' : `scale=${width}:${height},format=yuv420p`,
+    ].filter(Boolean).join(',')}[${outputName}]`,
+  ];
+}
+
+const PHASE_LAYOUT_RENDERERS = new Map([
+  ['progress-ring', buildProgressRingPhaseGraph],
+  ['horizon', buildHorizonPhaseGraph],
+]);
 
 function formatSessionDuration(seconds) {
   if (seconds % 60 === 0) {
@@ -322,7 +388,10 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
     2,
     Math.floor(Math.min(height * 0.64, width * 0.4) / 2) * 2,
   );
-  const ringSourceSize = Math.min(ringSize, 512);
+  const ringSourceSize = Math.min(
+    ringSize * PROGRESS_RING_SUPERSAMPLE,
+    MAX_PROGRESS_RING_SOURCE_SIZE,
+  );
   const ringScale = ringSize / ringSourceSize;
   const center = (ringSourceSize - 1) / 2;
   const outerRadius = ringSourceSize / 2 - 1;
@@ -503,8 +572,8 @@ function buildFilterGraph(render, customBackgrounds = null) {
   if (!isAnimationLevelId(animationLevelId)) {
     throw new Error(`Unsupported animation level ID: ${animationLevelId}`);
   }
-  const visualStyle = getVisualStyle(render.visualStyleId ?? DEFAULT_VISUAL_STYLE_ID);
-  const imageBackground = resolveBackgroundPath(backgroundId, customBackgrounds) !== null;
+  const workImageBackground = resolveBackgroundPath(backgroundId, customBackgrounds, 'work') !== null;
+  const breakImageBackground = resolveBackgroundPath(backgroundId, customBackgrounds, 'break') !== null;
   if ((render.cycleCount ?? DEFAULT_API_CYCLE_COUNT) !== 1) {
     throw new Error('Multi-cycle renders require cycle assembly');
   }
@@ -517,7 +586,6 @@ function buildFilterGraph(render, customBackgrounds = null) {
     width: render.width,
     height: render.height,
     fps: render.fps,
-    imageBackground,
     animationLevelId,
     visualStyleId: render.visualStyleId,
     timerSize: render.timerSize,
@@ -530,12 +598,14 @@ function buildFilterGraph(render, customBackgrounds = null) {
   const graph = [
     ...buildPhaseGraph('0:v', 'work', {
       ...phaseOptions,
+      imageBackground: workImageBackground,
       phase: 'work',
       durationSeconds: render.workSeconds,
       timerSeconds: render.workTimerSeconds ?? render.workSeconds,
     }),
     ...buildPhaseGraph('1:v', 'break', {
       ...phaseOptions,
+      imageBackground: breakImageBackground,
       phase: 'break',
       durationSeconds: render.breakSeconds,
       timerSeconds: render.breakTimerSeconds ?? render.breakSeconds,
@@ -560,28 +630,29 @@ function buildFfmpegArgs(render, temporaryPath, customBackgrounds = null) {
   const totalSeconds = (render.workSeconds + render.breakSeconds) * cycleCount;
   const graph = buildFilterGraph(render, customBackgrounds);
   const backgroundId = render.backgroundId ?? DEFAULT_BACKGROUND_ID;
-  const backgroundPath = resolveBackgroundPath(backgroundId, customBackgrounds);
+  const workBackgroundPath = resolveBackgroundPath(backgroundId, customBackgrounds, 'work');
+  const breakBackgroundPath = resolveBackgroundPath(backgroundId, customBackgrounds, 'break');
   const audioTrackId = render.audioTrackId ?? DEFAULT_AUDIO_TRACK_ID;
   const audioPath = resolveAudioTrackPath(audioTrackId);
   const phaseChimesEnabled = render.phaseChimesEnabled ?? DEFAULT_PHASE_CHIMES_ENABLED;
   const hasAudioOutput = Boolean(audioPath || phaseChimesEnabled);
-  const inputs = backgroundPath
-    ? [
-      '-loop', '1',
-      '-framerate', String(render.fps),
-      '-t', String(render.workSeconds),
-      '-i', backgroundPath,
-      '-loop', '1',
-      '-framerate', String(render.fps),
-      '-t', String(render.breakSeconds),
-      '-i', backgroundPath,
-    ]
-    : [
-      '-f', 'lavfi',
-      '-i', `color=c=${formatColor(render.workColor)}:s=${render.width}x${render.height}:r=${render.fps}:d=${render.workSeconds}`,
-      '-f', 'lavfi',
-      '-i', `color=c=${formatColor(render.breakColor)}:s=${render.width}x${render.height}:r=${render.fps}:d=${render.breakSeconds}`,
-    ];
+  const backgroundInput = (backgroundPath, durationSeconds, color) => (
+    backgroundPath
+      ? [
+        '-loop', '1',
+        '-framerate', String(render.fps),
+        '-t', String(durationSeconds),
+        '-i', backgroundPath,
+      ]
+      : [
+        '-f', 'lavfi',
+        '-i', `color=c=${formatColor(color)}:s=${render.width}x${render.height}:r=${render.fps}:d=${durationSeconds}`,
+      ]
+  );
+  const inputs = [
+    ...backgroundInput(workBackgroundPath, render.workSeconds, render.workColor),
+    ...backgroundInput(breakBackgroundPath, render.breakSeconds, render.breakColor),
+  ];
   if (audioPath) {
     inputs.push('-stream_loop', '-1', '-i', audioPath);
   }

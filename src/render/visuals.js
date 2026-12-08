@@ -49,6 +49,35 @@ const VISUAL_STYLES = Object.freeze([
     timerSizeRatio: 0.135,
     contrast: 'progress-ring',
     layout: 'progress-ring',
+    supportsTimerPosition: false,
+  },
+  {
+    id: 'horizon',
+    label: 'Horizonte',
+    description: 'Contador, textos y progreso horizontal sobre una composición panorámica.',
+    labelColor: '0x526860',
+    timerColor: '0x1D2E28',
+    labelSizeRatio: 0.019,
+    timerSizeRatio: 0.252,
+    contrast: 'horizon',
+    layout: 'horizon',
+    supportsTimerPosition: false,
+    phaseColors: {
+      work: {
+        ink: '0x1D2E28',
+        muted: '0x526860',
+        accent: '0xB88B4A',
+        track: '0x1D2E28',
+        subtitle: 'Enfoque · Claridad mental',
+      },
+      break: {
+        ink: '0x1A2B36',
+        muted: '0x4D6878',
+        accent: '0x5C8CA3',
+        track: '0x1A2B36',
+        subtitle: 'Descanso · Respira aire fresco',
+      },
+    },
   },
 ]);
 
@@ -93,7 +122,12 @@ function getTimerPosition(id) {
 }
 
 function listVisualStyles() {
-  return VISUAL_STYLES.map(({ id, label, description }) => ({ id, label, description }));
+  return VISUAL_STYLES.map(({ id, label, description, supportsTimerPosition }) => ({
+    id,
+    label,
+    description,
+    supportsTimerPosition: supportsTimerPosition !== false,
+  }));
 }
 
 function listFonts() {

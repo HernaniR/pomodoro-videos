@@ -1,34 +1,42 @@
 const path = require('node:path');
 
 const DEFAULT_BACKGROUND_ID = 'solid';
+const PROJECT_ROOT = path.resolve(__dirname, '..', '..');
 const BACKGROUNDS = Object.freeze([
   {
     id: 'solid',
     label: 'Colores originales',
     description: 'Los colores configurables de trabajo y descanso.',
     previewUrl: null,
-    fileName: null,
   },
   {
     id: 'forest',
     label: 'Bosque',
     description: 'Montañas y árboles al amanecer.',
     previewUrl: '/backgrounds/forest.jpg',
-    fileName: 'forest.jpg',
+    filePath: path.join(PROJECT_ROOT, 'public', 'backgrounds', 'forest.jpg'),
   },
   {
     id: 'sunset',
     label: 'Atardecer',
     description: 'Un sol cálido sobre colinas.',
     previewUrl: '/backgrounds/sunset.jpg',
-    fileName: 'sunset.jpg',
+    filePath: path.join(PROJECT_ROOT, 'public', 'backgrounds', 'sunset.jpg'),
   },
   {
     id: 'night',
     label: 'Noche',
     description: 'Cielo estrellado y montañas.',
     previewUrl: '/backgrounds/night.jpg',
-    fileName: 'night.jpg',
+    filePath: path.join(PROJECT_ROOT, 'public', 'backgrounds', 'night.jpg'),
+  },
+  {
+    id: 'alpine-mist',
+    label: 'Alpine Mist',
+    description: 'Cielo suave y montañas en capas, con paleta propia para cada fase.',
+    previewUrl: '/backgrounds/alpine-mist-work.png',
+    filePath: path.join(PROJECT_ROOT, 'public', 'backgrounds', 'alpine-mist-work.png'),
+    breakFilePath: path.join(PROJECT_ROOT, 'public', 'backgrounds', 'alpine-mist-break.png'),
   },
 ]);
 
@@ -36,7 +44,6 @@ const BACKGROUND_BY_ID = new Map(BACKGROUNDS.map((background) => [
   background.id,
   background,
 ]));
-const PUBLIC_DIR = path.resolve(__dirname, '..', '..', 'public');
 
 function isBackgroundId(id, customBackgrounds = null) {
   return typeof id === 'string'
@@ -55,10 +62,15 @@ function listBackgrounds(customBackgrounds = null) {
   ];
 }
 
-function resolveBackgroundPath(id, customBackgrounds = null) {
+function resolveBackgroundPath(id, customBackgrounds = null, phase = 'work') {
   if (BACKGROUND_BY_ID.has(id)) {
-    const fileName = BACKGROUND_BY_ID.get(id).fileName;
-    return fileName ? path.join(PUBLIC_DIR, 'backgrounds', fileName) : null;
+    const background = BACKGROUND_BY_ID.get(id);
+    if (!background.filePath) {
+      return null;
+    }
+    return phase === 'break'
+      ? background.breakFilePath ?? background.filePath
+      : background.filePath;
   }
   if (customBackgrounds?.has(id)) {
     return customBackgrounds.resolvePath(id);

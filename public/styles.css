@@ -689,6 +689,38 @@ fieldset {
   letter-spacing: 0.08em;
 }
 
+.style-preview-horizon {
+  min-height: 116px;
+  gap: 3px;
+  color: #1d2e28;
+  background:
+    linear-gradient(180deg, #dce6e3 0%, #f0ece1 68%, #7c948b 68%, #233831 100%);
+}
+
+.style-preview-horizon .style-preview-label {
+  color: #526860;
+  font-size: 6px;
+  letter-spacing: 0.08em;
+}
+
+.style-preview-horizon .style-preview-timer {
+  color: #1d2e28;
+  font-size: clamp(20px, 2.5vw, 29px);
+  font-weight: 400;
+}
+
+.style-preview-horizon-progress {
+  width: 43%;
+  height: 2px;
+  background: #b88b4a;
+}
+
+.style-preview-horizon-caption {
+  color: #526860;
+  font-size: 6px;
+  letter-spacing: 0.04em;
+}
+
 .visual-style-card-copy {
   display: grid;
   gap: 4px;

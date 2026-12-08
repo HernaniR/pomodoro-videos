@@ -10,9 +10,10 @@ Antes del render completo se puede generar y reproducir un clip visual breve
 para comprobar el fondo, la composición y las animaciones.
 Los avisos sintéticos diferenciados entre fases son opcionales, con volumen
 independiente de la pista ambiental, y vienen desactivados.
-El estilo visual puede elegirse entre Clásico, Tarjeta suave, Editorial y
-Anillo de enfoque; el contador, la tipografía, las etiquetas de fase y el nivel
-de animación se pueden personalizar.
+La apariencia del fondo y la composición del contador se eligen por separado.
+Hay cinco composiciones: Clásico, Tarjeta suave, Editorial, Anillo de enfoque
+y Horizonte. El contador, la tipografía, las etiquetas de fase y el nivel de
+animación se pueden personalizar.
 
 ## Requisitos
 
@@ -113,12 +114,13 @@ node scripts/render.js render.json
 
 Las duraciones solo aceptan enteros positivos hasta los valores del MVP
 (1500 y 300 segundos). Resolución, FPS, encoder, filtros, rutas y argumentos
-FFmpeg no se reciben del cliente. Los IDs disponibles son `solid`, `forest`,
-`sunset` y `night`; la pista de audio disponible es `soft-ambience` (o `none`).
+FFmpeg no se reciben del cliente. Los IDs de apariencia predefinidos son
+`solid`, `forest`, `sunset`, `night` y `alpine-mist`; también se pueden usar
+fondos subidos desde la interfaz. La pista de audio disponible es `soft-ambience` (o `none`).
 Los niveles de animación son `none`, `subtle` y `dynamic`; `none` es el
-predeterminado para conservar el comportamiento actual. Los estilos son
-`classic`, `soft-card`, `editorial` y `focus-ring`; las fuentes son `sans`,
-`serif` y `mono`; las posiciones son `center`, `top` y `bottom`.
+predeterminado para conservar el comportamiento actual. Las composiciones son
+`classic`, `soft-card`, `editorial`, `focus-ring` y `horizon`; las fuentes son
+`sans`, `serif` y `mono`; las posiciones son `center`, `top` y `bottom`.
 `timerSize` es un porcentaje entre 70 y 150. Las etiquetas admiten de 1 a 16 letras,
 números, espacios, guiones o guiones bajos. El volumen de audio es un número
 entre `0` y `1`. No se aceptan rutas de imagen o audio ni filtros FFmpeg.
@@ -147,6 +149,13 @@ colores de trabajo y descanso configuran el fondo de cada fase; también se
 puede elegir cualquiera de los fondos predefinidos o guardados. Se pueden ajustar
 el tamaño y la tipografía del contador, así como la visibilidad y el texto de
 las etiquetas; la posición del contador no aplica a esta composición.
+
+La apariencia `alpine-mist` ofrece ilustraciones vectoriales propias y una
+imagen de render distinta para trabajo y descanso. La composición `horizon`
+presenta el temporizador, la fase, textos descriptivos y una barra de progreso
+decreciente; funciona con cualquier apariencia. El contador usa las fuentes
+locales disponibles y no carga fuentes de Internet. El número de ciclo no se
+muestra porque los ciclos se ensamblan repitiendo el mismo segmento visual.
 
 Los niveles `subtle` y `dynamic` desplazan lentamente los fondos de imagen y
 aplican un fundido suave entre trabajo y descanso. Los fondos de color sólido

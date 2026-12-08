@@ -57,6 +57,7 @@ const STATIC_CONTENT_TYPES = new Map([
   ['.css', 'text/css; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'],
   ['.jpg', 'image/jpeg'],
+  ['.png', 'image/png'],
 ]);
 
 function isWithinDirectory(directory, candidate) {

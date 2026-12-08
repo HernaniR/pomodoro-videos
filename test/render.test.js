@@ -477,6 +477,11 @@ test('serves public assets with MIME types and rejects private or traversed path
   assert.equal(background.headers.get('content-type'), 'image/jpeg');
   assert.ok((await background.arrayBuffer()).byteLength > 0);
 
+  const pngBackground = await fetch(`${baseUrl}/backgrounds/alpine-mist-work.png`);
+  assert.equal(pngBackground.status, 200);
+  assert.equal(pngBackground.headers.get('content-type'), 'image/png');
+  assert.ok((await pngBackground.arrayBuffer()).byteLength > 0);
+
   for (const pathname of [
     '/config/default.json',
     '/src/server.js',
@@ -982,7 +987,7 @@ test('renders every pre-defined image background at the configured aspect ratio'
   await prepareConfig(config);
   const jobs = new RenderJobs(config, silentLogger);
   const imageBackgrounds = listBackgrounds().filter((background) => background.previewUrl);
-  assert.equal(imageBackgrounds.length, 3);
+  assert.equal(imageBackgrounds.length, 4);
 
   for (const background of imageBackgrounds) {
     const started = jobs.start({
@@ -1022,6 +1027,14 @@ test('renders every pre-defined image background at the configured aspect ratio'
     const filterGraph = args[args.indexOf('-filter_complex') + 1];
     assert.match(filterGraph, /force_original_aspect_ratio=increase,crop=1920:1080/);
     assert.match(filterGraph, /boxcolor=black@0\.52/);
+    if (background.id === 'alpine-mist') {
+      assert.ok(args.includes(resolveBackgroundPath(background.id, null, 'work')));
+      assert.ok(args.includes(resolveBackgroundPath(background.id, null, 'break')));
+      assert.notEqual(
+        resolveBackgroundPath(background.id, null, 'work'),
+        resolveBackgroundPath(background.id, null, 'break'),
+      );
+    }
   }
 });
 
@@ -1032,12 +1045,12 @@ test('renders all visual styles with the selected size, position, font, and labe
   await prepareConfig(config);
   const jobs = new RenderJobs(config, silentLogger);
   const styles = listVisualStyles();
-  const positions = ['center', 'top', 'bottom', 'center'];
-  const fonts = ['sans', 'serif', 'mono', 'sans'];
-  const sizes = [100, 120, 150, 100];
+  const positions = ['center', 'top', 'bottom', 'center', 'bottom'];
+  const fonts = ['sans', 'serif', 'mono', 'sans', 'sans'];
+  const sizes = [100, 120, 150, 100, 100];
   const frames = [];
 
-  assert.equal(styles.length, 4);
+  assert.equal(styles.length, 5);
   for (const [index, style] of styles.entries()) {
     const render = {
       ...config.render,
@@ -1067,11 +1080,19 @@ test('renders all visual styles with the selected size, position, font, and labe
     frames.push(extractFrame(jobs.getOutputPath(started.id), 0));
 
     const graph = buildFilterGraph(render);
-    assert.ok(graph.includes(`font='${['DejaVu Sans', 'DejaVu Serif', 'DejaVu Sans Mono', 'DejaVu Sans'][index]}'`));
+    assert.ok(graph.includes(`font='${['DejaVu Sans', 'DejaVu Serif', 'DejaVu Sans Mono', 'DejaVu Sans', 'DejaVu Sans'][index]}'`));
     if (style.id === 'focus-ring') {
       assert.match(graph, /geq=r=/);
       assert.match(graph, /P O M O D O R O/);
       assert.match(graph, /overlay=x=.*eof_action=repeat/);
+      assert.doesNotMatch(graph, /NaN/);
+    } else if (style.id === 'horizon') {
+      assert.ok(graph.includes('drawbox=x=(iw-93)/2'));
+      assert.ok(graph.includes("w='93*(1-t/4)'"));
+      assert.ok(graph.includes("w='93*(1-t/2)'"));
+      assert.match(graph, /text='POMODORO STUDIO'/);
+      assert.match(graph, /text='Enfoque · Claridad mental'/);
+      assert.match(graph, /text='Descanso · Respira aire fresco'/);
       assert.doesNotMatch(graph, /NaN/);
     } else {
       assert.ok(graph.includes(`y=${['h*0.48', 'h*0.20', 'h*0.68'][index]}`));
@@ -1090,6 +1111,7 @@ test('renders all visual styles with the selected size, position, font, and labe
   assert.notDeepEqual(frames[0], frames[1]);
   assert.notDeepEqual(frames[1], frames[2]);
   assert.notDeepEqual(frames[2], frames[3]);
+  assert.notDeepEqual(frames[3], frames[4]);
 
   const hiddenLabelsRender = {
     ...config.render,
@@ -1145,6 +1167,7 @@ test('renders a progress ring that depletes with each phase countdown', async (t
   assert.equal(args.filter((argument) => argument === resolveBackgroundPath('forest')).length, 2);
   const graph = args[args.indexOf('-filter_complex') + 1];
   assert.match(graph, /force_original_aspect_ratio=increase,crop=320:180/);
+  assert.match(graph, /color=c=black@0:s=228x228:.*scale=114:114:flags=lanczos/);
   assert.match(graph, /T\/4/);
   assert.match(graph, /T\/2/);
   assert.ok(graph.includes("text='0\\:04 / 0\\:02':fontcolor=0xF4F6FA:fontsize="));
@@ -1194,6 +1217,7 @@ test('renders a progress ring that depletes with each phase countdown', async (t
     0,
     0,
   );
+  const solidWorkFrame = extractFrame(jobs.getOutputPath(solidBackgroundJob.id), 0);
   const breakCorner = sampleBackgroundColor(
     extractFrame(jobs.getOutputPath(solidBackgroundJob.id), 40),
     0,
@@ -1201,6 +1225,22 @@ test('renders a progress ring that depletes with each phase countdown', async (t
   );
   assert.ok(meanAbsoluteDifference(Buffer.from(workCorner), Buffer.from([0x12, 0x34, 0x56])) < 10);
   assert.ok(meanAbsoluteDifference(Buffer.from(breakCorner), Buffer.from([0x65, 0x43, 0x21])) < 10);
+  let antialiasedRingPixels = 0;
+  for (let y = 31; y <= 149; y += 1) {
+    for (let x = 26; x <= 144; x += 1) {
+      const radius = Math.hypot(x - 85, y - 90);
+      if (radius < 53 || radius > 59) continue;
+      const offset = (y * config.render.width + x) * 3;
+      const [red, green, blue] = solidWorkFrame.subarray(offset, offset + 3);
+      if (red > 30 && red < 225 && green > 58 && green < 145 && blue > 75 && blue < 160) {
+        antialiasedRingPixels += 1;
+      }
+    }
+  }
+  assert.ok(
+    antialiasedRingPixels > 0,
+    'the ring edge should blend smoothly into the solid background',
+  );
 });
 
 test('renders each animation level with synchronized phase transitions and duration', async (t) => {
@@ -1424,7 +1464,7 @@ test('API validates JSON, returns progress, and serves only completed output', a
   assert.equal(publicConfig.defaultBackgroundId, DEFAULT_BACKGROUND_ID);
   assert.deepEqual(
     publicConfig.backgrounds.map(({ id }) => id),
-    [DEFAULT_BACKGROUND_ID, 'forest', 'sunset', 'night'],
+    [DEFAULT_BACKGROUND_ID, 'forest', 'sunset', 'night', 'alpine-mist'],
   );
   assert.ok(publicConfig.backgrounds.every((background) => !Object.hasOwn(background, 'fileName')));
   assert.equal(publicConfig.defaultAudioTrackId, DEFAULT_AUDIO_TRACK_ID);
@@ -1444,7 +1484,7 @@ test('API validates JSON, returns progress, and serves only completed output', a
   assert.equal(publicConfig.defaultVisualStyleId, DEFAULT_VISUAL_STYLE_ID);
   assert.deepEqual(
     publicConfig.visualStyles.map(({ id }) => id),
-    ['classic', 'soft-card', 'editorial', 'focus-ring'],
+    ['classic', 'soft-card', 'editorial', 'focus-ring', 'horizon'],
   );
   assert.equal(publicConfig.defaultFontId, DEFAULT_FONT_ID);
   assert.deepEqual(publicConfig.fonts, listFonts());

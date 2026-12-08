@@ -11,7 +11,7 @@ seleccionados en Apariencia. Se puede incluir una pista ambiental local
 opcional como AAC; sin selección, el vídeo sigue siendo silencioso. El
 temporizador forma parte del vídeo y se calcula a partir del
 tiempo de cada segmento de FFmpeg, no del reloj del navegador. Se ofrecen
-cuatro estilos visuales predefinidos y opciones limitadas para el contador y
+cinco composiciones predefinidas y opciones limitadas para el contador y
 las etiquetas. No se admiten pistas comerciales ni múltiples pistas.
 Antes del render se puede generar un clip de vista previa corto y de menor
 resolución con muestras de ambas fases y los sonidos configurados.
@@ -77,11 +77,21 @@ usuario; el repositorio se creó en la ruta elegida
   `src/render/preview.js` deriva una configuración temporal acotada para las
   vistas previas sin cambiar las opciones de la generación final.
   `src/render/backgrounds.js` mantiene el catálogo de fondos predefinidos y
-  resuelve tanto estos como los personalizados mediante IDs validados.
+  resuelve tanto estos como los personalizados mediante IDs validados. Cada
+  apariencia puede usar archivos distintos en trabajo y descanso; `alpine-mist`
+  conserva sus SVG fuente y usa PNG para el render y la previsualización.
   `src/render/background-catalog.js` valida, guarda y carga las imágenes
   personales y su catálogo local. `src/render/audio.js` mantiene el catálogo
   cerrado de audio y resuelve la pista ambiental local. `src/render/visuals.js`
   mantiene catálogos cerrados de estilos, tipografías y posiciones.
+- **Extensión visual:** una apariencia nueva se añade con sus archivos y una
+  entrada en `src/render/backgrounds.js`; puede compartir imagen entre fases o
+  definir una distinta para trabajo y descanso. Una composición nueva se
+  declara en `src/render/visuals.js` y reutiliza un layout existente; si necesita
+  geometría propia, se registra un renderer en `PHASE_LAYOUT_RENDERERS` dentro
+  de `src/render/ffmpeg.js`. El catálogo alimenta la interfaz y su tarjeta de
+  preview se añade en `public/app.js` y `public/styles.css`. Así, las imágenes
+  no quedan ligadas a una composición concreta.
 - **Pista de audio:** `assets/audio/soft-ambience.wav` es una fuente procedural
   original de 60 segundos que FFmpeg repite cuando el render requiere más
   duración.
@@ -98,8 +108,11 @@ pomodoro-videos/
 ├── config/
 │   └── default.json
 ├── assets/
-│   └── audio/
-│       └── soft-ambience.wav
+│   ├── audio/
+│   │   └── soft-ambience.wav
+│   └── backgrounds/
+│       ├── alpine-mist-work.svg
+│       └── alpine-mist-break.svg
 ├── logs/                 # runtime, ignored by Git
 ├── output/               # runtime, ignored by Git
 ├── scripts/
@@ -230,6 +243,9 @@ imagen se escalan y recortan sin deformación. La posición del temporizador no
 aplica. El tamaño, la fuente y las etiquetas personalizadas siguen siendo
 configurables. El estilo conserva la resolución,
 los FPS, la duración y la sincronización de los demás layouts.
+El aro se calcula con sobremuestreo 2×, limitado a 1024 píxeles por lado, y
+se reduce a su tamaño final con Lanczos antes de componerlo. Esto suaviza sus
+bordes curvos sin aumentar la resolución del vídeo completo.
 
 Las opciones de `drawtext` se construyen desde los catálogos del servidor: para
 los estilos compatibles, el tamaño escala entre 70 y 150% del tamaño base, la
@@ -304,7 +320,7 @@ fotograma de trabajo y `BREAK 05:00` en el primer fotograma de descanso.
 El cuerpo de `POST /api/renders` admite `cycleCount` (entero de 1 a 12,
 predeterminado 1 para API/CLI), además de `workSeconds`, `breakSeconds`,
 `workColor`, `breakColor` y el ID opcional `backgroundId` (`solid`, `forest`,
-`sunset`, `night` o un ID `user-...` generado por el servidor),
+`sunset`, `night`, `alpine-mist` o un ID `user-...` generado por el servidor),
 `audioTrackId` (`none` o `soft-ambience`) y
 `audioVolume` (número finito de 0 a 1), `phaseChimesEnabled` (booleano) y
 `phaseChimeVolume` (número finito de 0 a 1, predeterminado `0.35`).
@@ -312,7 +328,7 @@ predeterminado 1 para API/CLI), además de `workSeconds`, `breakSeconds`,
 `subtle` o `dynamic`; su valor predeterminado es `none`. La pista de audio
 predeterminada es `none`; el volumen predeterminado es `0.6`. Los campos
 visuales opcionales son `visualStyleId` (`classic`, `soft-card`, `editorial`,
-`focus-ring`), `timerSize` (entero de 70 a 150),
+`focus-ring`, `horizon`), `timerSize` (entero de 70 a 150),
 `timerPosition` (`center`, `top`, `bottom`), `fontId` (`sans`,
 `serif`, `mono`), `showPhaseLabels` (booleano), `workLabel` y `breakLabel`
 (entre 1 y 16 letras, números, espacios, guiones o guiones bajos). Sus valores
@@ -332,7 +348,7 @@ serán valores modificables por una solicitud HTTP.
 - Validar el host y puerto HTTP esperados en cada solicitud y restringir el
   origen de las solicitudes que inician renders o suben imágenes, sin exigir
   `Origin` a clientes CLI.
-- Servir solo HTML, CSS, JavaScript e imágenes JPEG predefinidas desde `public/`;
+- Servir solo HTML, CSS, JavaScript e imágenes JPEG/PNG predefinidas desde `public/`;
   normalizar las rutas y comprobar sus destinos reales para impedir traversal o
   acceso por symlinks. Las imágenes personales solo se sirven mediante su
   endpoint de vista previa y un ID existente.
