@@ -550,6 +550,27 @@ fieldset {
   line-height: 1.5;
 }
 
+.visual-preset-section { display: grid; gap: 14px; }
+.visual-preset-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 12px; }
+.visual-preset-card { min-width: 0; cursor: pointer; }
+.visual-preset-card input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); }
+.visual-preset-card-content { display: block; height: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #fff; transition: border-color 150ms ease, box-shadow 150ms ease; }
+.visual-preset-card input:checked + .visual-preset-card-content { border-color: var(--green); box-shadow: 0 0 0 2px rgba(47, 109, 84, 0.13); }
+.visual-preset-card input:focus-visible + .visual-preset-card-content { outline: 3px solid rgba(47, 109, 84, 0.35); outline-offset: 2px; }
+.visual-preset-preview { display: grid; min-height: 100px; align-content: center; justify-items: center; gap: 7px; padding: 12px 8px; overflow: hidden; color: #fff; background: linear-gradient(135deg, #263b35, #60796c); }
+.visual-preset-preview-label { font-size: 8px; font-weight: 750; letter-spacing: .15em; opacity: .82; }
+.visual-preset-preview strong { font-size: 27px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.visual-preset-preview-accent { width: 34px; height: 2px; border-radius: 2px; background: currentColor; opacity: .65; }
+.visual-preset-preview-custom, .visual-preset-preview-zen-minimal { background: linear-gradient(135deg, #e5ede5, #9fb6a6); color: #304b3d; }
+.visual-preset-preview-cozy-studio { background: linear-gradient(135deg, #593d39, #d18c69); }
+.visual-preset-preview-dark-premium { background: linear-gradient(135deg, #101b2c, #394a61); }
+.visual-preset-preview-japanese-zen { background: linear-gradient(135deg, #dce5d8, #789487); color: #263d35; }
+.visual-preset-preview-deep-focus { background: radial-gradient(circle, #263d5a 0 34%, #101b2d 35% 100%); }
+.visual-preset-card-copy { display: grid; gap: 5px; padding: 10px 11px 12px; }
+.visual-preset-name { color: #37433c; font-size: 12px; font-weight: 750; }
+.visual-preset-description { min-height: 30px; color: #909890; font-size: 10px; line-height: 1.45; }
+@media (max-width: 520px) { .visual-preset-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 .visual-style-section {
   display: grid;
   gap: 14px;
