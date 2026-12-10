@@ -193,6 +193,7 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
       fontId: DEFAULT_FONT_ID,
       primaryFontId: DEFAULT_FONT_ID,
       secondaryFontId: DEFAULT_FONT_ID,
+      fontWeightId: 'regular',
       showPhaseLabels: DEFAULT_SHOW_PHASE_LABELS,
       focusRingColors: DEFAULT_FOCUS_RING_COLORS,
       focusRingDiscTransparent: DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
