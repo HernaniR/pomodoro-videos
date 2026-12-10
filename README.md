@@ -98,6 +98,7 @@ omite `backgroundId`, se mantiene el fondo sólido original; si se omite
   "primaryFontId": "lora",
   "secondaryFontId": "manrope",
   "typographyPresetId": "cozy",
+  "fontWeightId": "medium",
   "showPhaseLabels": true,
   "workLabel": "ENFOQUE",
   "breakLabel": "PAUSA",
