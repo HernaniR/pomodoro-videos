@@ -28,6 +28,8 @@ const visualPresetOptions = document.querySelector('#visual-preset-options');
 const typographyPresetOptions = document.querySelector('#typography-preset-options');
 const primaryFontSelect = document.querySelector('#primary-font-id');
 const secondaryFontSelect = document.querySelector('#secondary-font-id');
+const primaryFontWeightSelect = document.querySelector('#primary-font-weight-id');
+const secondaryFontWeightSelect = document.querySelector('#secondary-font-weight-id');
 const fontPreview = document.querySelector('#font-preview');
 const timerPositionSelect = document.querySelector('#timer-position');
 const timerPositionField = document.querySelector('#timer-position-field');
@@ -283,6 +285,12 @@ function applyVisualPreset(presetId) {
       input.checked = input.value === 'custom';
     });
   }
+  if (options.primaryFontWeightId) primaryFontWeightSelect.value = options.primaryFontWeightId;
+  if (options.secondaryFontWeightId) secondaryFontWeightSelect.value = options.secondaryFontWeightId;
+  if (options.fontWeightId) {
+    primaryFontWeightSelect.value = options.fontWeightId;
+    secondaryFontWeightSelect.value = options.fontWeightId;
+  }
   if (options.timerSize) timerSizeInput.value = String(options.timerSize);
   if (options.timerPosition) timerPositionSelect.value = options.timerPosition;
   if (typeof options.showPhaseLabels === 'boolean') {
@@ -411,16 +419,20 @@ function updateFontPreview() {
   const secondaryId = secondaryFontSelect.value;
   const primaryFamily = FONT_PREVIEW_FAMILIES[primaryId];
   const secondaryFamily = FONT_PREVIEW_FAMILIES[secondaryId];
+  const primaryWeight = primaryFontWeightSelect.value === 'bold' ? '700' : primaryFontWeightSelect.value === 'medium' ? '500' : '400';
+  const secondaryWeight = secondaryFontWeightSelect.value === 'bold' ? '700' : secondaryFontWeightSelect.value === 'medium' ? '500' : '400';
   if (!primaryFamily || !secondaryFamily) return;
   fontPreview.replaceChildren();
   const timer = document.createElement('strong');
   timer.textContent = '25:00';
   timer.style.fontFamily = primaryFamily;
+  timer.style.fontWeight = primaryWeight;
   const label = document.createElement('span');
   label.textContent = 'WORK · FOCUS SESSION';
   label.style.fontFamily = secondaryFamily;
+  label.style.fontWeight = secondaryWeight;
   const details = document.createElement('small');
-  details.textContent = `Principal: ${primaryFontSelect.selectedOptions[0]?.textContent ?? ''} · Secundaria: ${secondaryFontSelect.selectedOptions[0]?.textContent ?? ''}`;
+  details.textContent = `Principal: ${primaryFontSelect.selectedOptions[0]?.textContent ?? ''} · Secundaria: ${secondaryFontSelect.selectedOptions[0]?.textContent ?? ''} · Pesos: ${primaryFontWeightSelect.selectedOptions[0]?.textContent ?? ''} / ${secondaryFontWeightSelect.selectedOptions[0]?.textContent ?? ''}`;
   fontPreview.append(timer, label, details);
 }
 
@@ -450,8 +462,12 @@ function renderTypographyPresets(presets, defaultPresetId) {
     const sample = document.createElement('span');
     sample.className = `typography-preset-sample typography-preset-sample-${preset.id}`;
     sample.textContent = '25:00';
+    const presetWeight = preset.options.primaryFontWeightId ?? 'regular';
+    sample.style.fontWeight = presetWeight === 'bold' ? '700' : presetWeight === 'medium' ? '500' : '400';
     const description = document.createElement('small');
-    description.textContent = preset.id === 'custom' ? 'Tu combinación' : preset.description;
+    description.textContent = preset.id === 'custom'
+      ? 'Tu combinación'
+      : `${preset.description} · ${presetWeight[0].toUpperCase()}${presetWeight.slice(1)} / ${(preset.options.secondaryFontWeightId ?? 'regular')[0].toUpperCase()}${(preset.options.secondaryFontWeightId ?? 'regular').slice(1)}`;
     content.append(title, sample, description);
     card.append(input, content);
     typographyPresetOptions.append(card);
@@ -475,6 +491,8 @@ function applyTypographyPreset(presetId) {
   if (preset.options.secondaryFontId) {
     secondaryFontSelect.value = preset.options.secondaryFontId;
   }
+  if (preset.options.primaryFontWeightId) primaryFontWeightSelect.value = preset.options.primaryFontWeightId;
+  if (preset.options.secondaryFontWeightId) secondaryFontWeightSelect.value = preset.options.secondaryFontWeightId;
   updateFontPreview();
   clearPreview();
 }
@@ -645,6 +663,8 @@ async function loadConfig() {
       || !Array.isArray(config.typographyPresets)
       || typeof config.defaultFontId !== 'string'
       || typeof config.defaultSecondaryFontId !== 'string'
+      || typeof config.defaultFontWeightId !== 'string'
+      || !Array.isArray(config.fontWeights)
       || !Array.isArray(config.fonts)
       || !Array.isArray(config.timerPositions)
       || !Number.isInteger(config.minTimerSize)
@@ -684,6 +704,10 @@ async function loadConfig() {
       'El catálogo de tipografías principales recibido no tiene el formato esperado.');
     renderSelectOptions(secondaryFontSelect, config.fonts, config.defaultSecondaryFontId,
       'El catálogo de tipografías secundarias recibido no tiene el formato esperado.');
+    renderSelectOptions(primaryFontWeightSelect, config.fontWeights, config.defaultFontWeightId,
+      'El catálogo de pesos tipográficos principales recibido no tiene el formato esperado.');
+    renderSelectOptions(secondaryFontWeightSelect, config.fontWeights, config.defaultFontWeightId,
+      'El catálogo de pesos tipográficos secundarios recibido no tiene el formato esperado.');
     updateFontPreview();
     renderSelectOptions(
       timerPositionSelect,
@@ -794,6 +818,12 @@ backgroundUploadButton.addEventListener('click', async () => {
 });
 primaryFontSelect.addEventListener('change', updateFontPreview);
 secondaryFontSelect.addEventListener('change', updateFontPreview);
+for (const select of [primaryFontWeightSelect, secondaryFontWeightSelect]) {
+  select.addEventListener('change', () => {
+    updateFontPreview();
+    clearPreview();
+  });
+}
 typographyPresetOptions.addEventListener('change', (event) => {
   if (event.target.matches('input[name="typographyPresetId"]')) {
     applyTypographyPreset(event.target.value);
@@ -893,6 +923,8 @@ function buildRenderPayload() {
     timerPosition: timerPositionSelect.value,
     primaryFontId: primaryFontSelect.value,
     secondaryFontId: secondaryFontSelect.value,
+    primaryFontWeightId: primaryFontWeightSelect.value,
+    secondaryFontWeightId: secondaryFontWeightSelect.value,
     showPhaseLabels: showPhaseLabelsInput.checked,
     audioTrackId: audioTrackSelect.value,
     phaseChimesEnabled: phaseChimesEnabledInput.checked,

@@ -21,6 +21,8 @@ const {
   DEFAULT_FOCUS_RING_COLORS,
   DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
   DEFAULT_FONT_ID,
+  DEFAULT_FONT_WEIGHT_ID,
+  isFontWeightId,
   DEFAULT_SHOW_PHASE_LABELS,
   DEFAULT_TIMER_POSITION,
   DEFAULT_TIMER_SIZE,
@@ -56,6 +58,9 @@ function validateRenderRequest(value, config, customBackgrounds = null) {
     'breakSeconds',
     'visualPresetId',
     'typographyPresetId',
+    'fontWeightId',
+    'primaryFontWeightId',
+    'secondaryFontWeightId',
     'primaryFontId',
     'secondaryFontId',
     'cycleCount',
@@ -249,6 +254,29 @@ function validateRenderRequest(value, config, customBackgrounds = null) {
   render.primaryFontId = primaryFontId;
   render.secondaryFontId = secondaryFontId;
   render.fontId = primaryFontId;
+
+  const legacyWeightId = Object.hasOwn(explicitOptions, 'fontWeightId')
+    ? explicitOptions.fontWeightId
+    : DEFAULT_FONT_WEIGHT_ID;
+  const primaryFontWeightId = Object.hasOwn(explicitOptions, 'primaryFontWeightId')
+    ? explicitOptions.primaryFontWeightId
+    : Object.hasOwn(explicitOptions, 'fontWeightId')
+      ? legacyWeightId
+      : value.primaryFontWeightId ?? legacyWeightId;
+  const secondaryFontWeightId = Object.hasOwn(explicitOptions, 'secondaryFontWeightId')
+    ? explicitOptions.secondaryFontWeightId
+    : Object.hasOwn(explicitOptions, 'fontWeightId')
+      ? legacyWeightId
+      : value.secondaryFontWeightId ?? legacyWeightId;
+  for (const [key, weightId] of Object.entries({ primaryFontWeightId, secondaryFontWeightId })) {
+    if (!isFontWeightId(weightId)) {
+      throw new HttpError(400, `Invalid ${key}; expected regular, medium, or bold`);
+    }
+  }
+  render.primaryFontWeightId = primaryFontWeightId;
+  render.secondaryFontWeightId = secondaryFontWeightId;
+  // Legacy alias retained for older clients; new clients should use the role-specific fields.
+  render.fontWeightId = primaryFontWeightId;
 
   const showPhaseLabels = Object.hasOwn(value, 'showPhaseLabels')
     ? value.showPhaseLabels

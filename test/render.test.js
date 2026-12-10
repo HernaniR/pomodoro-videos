@@ -193,6 +193,9 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
       fontId: DEFAULT_FONT_ID,
       primaryFontId: DEFAULT_FONT_ID,
       secondaryFontId: DEFAULT_FONT_ID,
+      fontWeightId: 'regular',
+      primaryFontWeightId: 'regular',
+      secondaryFontWeightId: 'regular',
       showPhaseLabels: DEFAULT_SHOW_PHASE_LABELS,
       focusRingColors: DEFAULT_FOCUS_RING_COLORS,
       focusRingDiscTransparent: DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
@@ -376,6 +379,15 @@ test('visual presets provide closed combinations and allow explicit overrides', 
 test('typography presets keep primary and secondary fonts independent', async () => {
   const config = await loadConfig();
   assert.deepEqual(listTypographyPresets().map(({ id }) => id), ['custom', 'modern', 'elegant', 'cozy', 'technical']);
+  const expectedWeights = {
+    modern: ['bold', 'regular'], elegant: ['regular', 'medium'],
+    cozy: ['medium', 'regular'], technical: ['bold', 'medium'],
+  };
+  for (const [id, [primary, secondary]] of Object.entries(expectedWeights)) {
+    const options = listTypographyPresets().find((preset) => preset.id === id).options;
+    assert.equal(options.primaryFontWeightId, primary);
+    assert.equal(options.secondaryFontWeightId, secondary);
+  }
   const expected = { modern: ['manrope', 'roboto-mono'], elegant: ['lora', 'montserrat'], cozy: ['lora', 'manrope'], technical: ['roboto-mono', 'manrope'] };
   for (const [id, [primaryFontId, secondaryFontId]] of Object.entries(expected)) {
     const result = validateRenderRequest({ typographyPresetId: id }, config);
@@ -385,9 +397,61 @@ test('typography presets keep primary and secondary fonts independent', async ()
   const layered = validateRenderRequest({ visualPresetId: 'cozy-studio', typographyPresetId: 'modern', secondaryFontId: 'lora' }, config);
   assert.equal(layered.primaryFontId, 'manrope');
   assert.equal(layered.secondaryFontId, 'lora');
+  const visualWeight = validateRenderRequest({ visualPresetId: 'cozy-studio' }, config);
+  assert.equal(visualWeight.primaryFontWeightId, 'medium');
+  assert.equal(visualWeight.secondaryFontWeightId, 'regular');
+  const typographyOverridesVisualWeight = validateRenderRequest({ visualPresetId: 'cozy-studio', typographyPresetId: 'elegant' }, config);
+  assert.equal(typographyOverridesVisualWeight.primaryFontWeightId, 'regular');
+  assert.equal(typographyOverridesVisualWeight.secondaryFontWeightId, 'medium');
   const legacy = validateRenderRequest({ fontId: 'montserrat' }, config);
   assert.equal(legacy.primaryFontId, 'montserrat');
   assert.equal(legacy.secondaryFontId, 'montserrat');
+  for (const [fontWeightId, expectedRatio] of [['regular', 0], ['medium', 0.018], ['bold', 0.04]]) {
+    const weighted = validateRenderRequest({ fontWeightId }, config);
+    assert.equal(weighted.primaryFontWeightId, fontWeightId);
+    assert.equal(weighted.secondaryFontWeightId, fontWeightId);
+    for (const visualStyleId of ['classic', 'horizon', 'focus-ring']) {
+      const graph = buildFilterGraph({ ...config.render, ...weighted, visualStyleId });
+      if (expectedRatio === 0) assert.doesNotMatch(graph, /(?:^|:)borderw=[1-9]/);
+      else assert.match(graph, /(?:^|:)borderw=[1-9]/);
+    }
+  }
+  for (const fontWeightId of ['heavy', '', null]) {
+    assert.throws(() => validateRenderRequest({ fontWeightId }, config),
+      (error) => error instanceof HttpError && error.statusCode === 400);
+  }
+  const splitWeights = validateRenderRequest({
+    primaryFontWeightId: 'bold',
+    secondaryFontWeightId: 'regular',
+  }, config);
+  assert.equal(splitWeights.primaryFontWeightId, 'bold');
+  assert.equal(splitWeights.secondaryFontWeightId, 'regular');
+  const manualWeightOverrides = validateRenderRequest({
+    typographyPresetId: 'modern',
+    primaryFontWeightId: 'regular',
+    secondaryFontWeightId: 'bold',
+  }, config);
+  assert.equal(manualWeightOverrides.primaryFontWeightId, 'regular');
+  assert.equal(manualWeightOverrides.secondaryFontWeightId, 'bold');
+  const splitGraph = buildFilterGraph({ ...config.render, ...splitWeights, visualStyleId: 'classic' });
+  const labelFilter = splitGraph.match(/drawtext=[^,;]*text='WORK'[^,;]*/)?.[0] ?? '';
+  const timerTextIndex = splitGraph.indexOf(`text='${buildTimerText(1500)}'`);
+  assert.notEqual(timerTextIndex, -1, 'timer drawtext should exist');
+  const timerFilterStart = splitGraph.lastIndexOf(',drawtext=', timerTextIndex) + 1;
+  const timerFilterEnd = splitGraph.indexOf(';', timerTextIndex);
+  const timerFilter = splitGraph.slice(
+    timerFilterStart,
+    timerFilterEnd === -1 ? undefined : timerFilterEnd,
+  );
+  assert.doesNotMatch(labelFilter, /borderw=[1-9]/);
+  assert.match(timerFilter, /borderw=[1-9]/);
+  const legacyWeight = validateRenderRequest({ fontWeightId: 'bold' }, config);
+  assert.equal(legacyWeight.primaryFontWeightId, 'bold');
+  assert.equal(legacyWeight.secondaryFontWeightId, 'bold');
+  for (const key of ['primaryFontWeightId', 'secondaryFontWeightId']) {
+    assert.throws(() => validateRenderRequest({ [key]: 'heavy' }, config),
+      (error) => error instanceof HttpError && error.statusCode === 400);
+  }
   const modernOptions = validateRenderRequest({ typographyPresetId: 'modern' }, config);
   for (const visualStyleId of ['classic', 'horizon', 'focus-ring']) {
     const graph = buildFilterGraph({ ...config.render, ...modernOptions, visualStyleId });
@@ -1653,6 +1717,8 @@ test('API validates JSON, returns progress, and serves only completed output', a
   );
   assert.equal(publicConfig.defaultFontId, DEFAULT_FONT_ID);
   assert.equal(publicConfig.defaultSecondaryFontId, DEFAULT_FONT_ID);
+  assert.equal(publicConfig.defaultFontWeightId, 'regular');
+  assert.deepEqual(publicConfig.fontWeights, [{ id: 'regular', label: 'Regular' }, { id: 'medium', label: 'Medium' }, { id: 'bold', label: 'Bold' }]);
   assert.deepEqual(publicConfig.fonts, listFonts());
   assert.deepEqual(publicConfig.visualPresets, listVisualPresets());
   assert.deepEqual(publicConfig.typographyPresets, listTypographyPresets());

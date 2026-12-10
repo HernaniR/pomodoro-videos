@@ -98,6 +98,8 @@ omite `backgroundId`, se mantiene el fondo sólido original; si se omite
   "primaryFontId": "lora",
   "secondaryFontId": "manrope",
   "typographyPresetId": "cozy",
+  "primaryFontWeightId": "medium",
+  "secondaryFontWeightId": "regular",
   "showPhaseLabels": true,
   "workLabel": "ENFOQUE",
   "breakLabel": "PAUSA",
@@ -165,6 +167,8 @@ decreciente; funciona con cualquier apariencia. El contador usa las fuentes
 locales disponibles y no carga fuentes de Internet. El número de ciclo no se
 muestra porque los ciclos se ensamblan repitiendo el mismo segmento visual.
 
+Los pesos tipográficos `regular`, `medium` y `bold` se configuran de forma independiente mediante `primaryFontWeightId` y `secondaryFontWeightId`. Como FFmpeg `drawtext` no expone el eje de peso de las fuentes variables incluidas, `medium` y `bold` se simulan con un contorno del mismo color del texto; la vista previa web utiliza el peso nativo de cada fuente variable. `fontWeightId` se mantiene por compatibilidad y, si se envía sin los campos nuevos, aplica el mismo peso a ambas fuentes.
+
 Los niveles `subtle` y `dynamic` desplazan lentamente los fondos de imagen y
 aplican un fundido suave entre trabajo y descanso. Los fondos de color sólido
 permanecen estáticos, pero conservan el fundido. Si no se envía
@@ -194,9 +198,10 @@ permanecen estáticos, pero conservan el fundido. Si no se envía
   del catálogo predefinido o de fondos guardados, además de `animationLevelId`
   y otras opciones visuales,
   `audioTrackId`, `audioVolume`, `phaseChimesEnabled`, `phaseChimeVolume`,
-  `visualPresetId`, `typographyPresetId`, `primaryFontId`, `secondaryFontId` y
-  `cycleCount` (entero de 1 a 12). El preset tipográfico se aplica después del
-  visual; las fuentes explícitas prevalecen sobre ambos.
+  `visualPresetId`, `typographyPresetId`, `primaryFontId`, `secondaryFontId`,
+  `primaryFontWeightId` y `secondaryFontWeightId` (`regular`, `medium` o `bold`) y `cycleCount` (entero de 1 a 12). El preset tipográfico se aplica después del
+  visual; los pesos y fuentes explícitos prevalecen sobre ambos. `fontWeightId`
+  se conserva como alias heredado para aplicar un peso uniforme.
   Omitir las nuevas opciones mantiene los valores predeterminados y la
   compatibilidad con clientes CLI anteriores; `cycleCount` omitido equivale a
   un ciclo.
@@ -265,4 +270,4 @@ progreso, validación y seguridad.
 
 El renderizador conserva las fuentes DejaVu como opciones predeterminadas e incorpora cuatro familias variables locales: **Manrope**, **Montserrat**, **Lora** y **Roboto Mono**. Los archivos TTF se almacenan en `assets/fonts/` y FFmpeg los carga mediante `drawtext=fontfile`; el render no necesita conexión a Internet ni que estas familias estén instaladas en el sistema. Cada familia incluye su archivo `OFL.txt` con la licencia SIL Open Font License correspondiente.
 
-Las familias están disponibles en la interfaz y en la API/CLI. `primaryFontId` controla el temporizador y las cifras; `secondaryFontId`, las etiquetas y textos auxiliares. `fontId` se conserva por compatibilidad y, si se envía sin los campos nuevos, aplica la misma familia a ambos roles. Los presets tipográficos son `custom`, `modern`, `elegant`, `cozy` y `technical`; las cuatro combinaciones son Manrope/Roboto Mono, Lora/Montserrat, Lora/Manrope y Roboto Mono/Manrope. La interfaz muestra ambas familias en una vista previa conjunta. El render FFmpeg y la previsualización web utilizan los mismos archivos locales, sin depender de servicios externos.
+Las familias están disponibles en la interfaz y en la API/CLI. `primaryFontId` controla el temporizador y las cifras; `secondaryFontId`, las etiquetas y textos auxiliares. `primaryFontWeightId` y `secondaryFontWeightId` admiten `regular`, `medium` y `bold` de forma independiente. `fontWeightId` se conserva como alias heredado para aplicar un peso uniforme. `fontId` se conserva por compatibilidad y, si se envía sin los campos nuevos, aplica la misma familia a ambos roles. Los presets tipográficos son `custom`, `modern`, `elegant`, `cozy` y `technical`; las cuatro combinaciones son Manrope/Roboto Mono, Lora/Montserrat, Lora/Manrope y Roboto Mono/Manrope. Cada preset incluye pesos iniciales independientes y la interfaz permite elegir `regular`, `medium` o `bold` para cada fuente. El peso se aproxima en FFmpeg mediante un contorno del mismo color del texto, ya que las fuentes locales incluidas son archivos variables únicos y el filtro `drawtext` no expone un selector de eje de peso. La interfaz muestra ambas familias y el peso en una vista previa conjunta. El render FFmpeg y la previsualización web utilizan los mismos archivos locales, sin depender de servicios externos.
