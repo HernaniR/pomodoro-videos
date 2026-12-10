@@ -188,61 +188,113 @@ function renderBackgroundOptions(backgrounds, defaultBackgroundId, selectedId = 
 }
 
 function renderVisualPresets(presets, defaultPresetId) {
-  if (!Array.isArray(presets) || presets.length === 0) throw new Error('El servidor no proporcionó presets visuales disponibles.');
+  if (!Array.isArray(presets) || presets.length === 0) {
+    throw new Error('El servidor no proporcionó presets visuales disponibles.');
+  }
+
   visualPresets = presets;
   visualPresetOptions.replaceChildren();
   for (const preset of presets) {
-    if (typeof preset?.id !== 'string' || !/^[a-z0-9-]+$/.test(preset.id)
-      || typeof preset.label !== 'string' || typeof preset.description !== 'string'
-      || !preset.options || typeof preset.options !== 'object' || Array.isArray(preset.options)) {
+    if (typeof preset?.id !== 'string'
+      || !/^[a-z0-9-]+$/.test(preset.id)
+      || typeof preset.label !== 'string'
+      || typeof preset.description !== 'string'
+      || !preset.options
+      || typeof preset.options !== 'object'
+      || Array.isArray(preset.options)) {
       throw new Error('El catálogo de presets visuales recibido no tiene el formato esperado.');
     }
-    const label = document.createElement('label'); label.className = 'visual-preset-card';
-    const input = document.createElement('input'); input.type = 'radio';
-    input.name = 'visualPresetId'; input.value = preset.id; input.checked = preset.id === defaultPresetId;
-    const content = document.createElement('span'); content.className = 'visual-preset-card-content';
-    const preview = document.createElement('span'); preview.className = `visual-preset-preview visual-preset-preview-${preset.id}`;
-    const caption = document.createElement('span'); caption.className = 'visual-preset-preview-label';
+
+    const label = document.createElement('label');
+    label.className = 'visual-preset-card';
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'visualPresetId';
+    input.value = preset.id;
+    input.checked = preset.id === defaultPresetId;
+
+    const content = document.createElement('span');
+    content.className = 'visual-preset-card-content';
+    const preview = document.createElement('span');
+    preview.className = `visual-preset-preview visual-preset-preview-${preset.id}`;
+    const caption = document.createElement('span');
+    caption.className = 'visual-preset-preview-label';
     caption.textContent = preset.id === 'custom' ? 'YOUR STYLE' : preset.label.toUpperCase();
-    const timer = document.createElement('strong'); timer.textContent = '25:00';
-    const accent = document.createElement('span'); accent.className = 'visual-preset-preview-accent';
+    const timer = document.createElement('strong');
+    timer.textContent = '25:00';
+    const accent = document.createElement('span');
+    accent.className = 'visual-preset-preview-accent';
     preview.append(caption, timer, accent);
-    const copy = document.createElement('span'); copy.className = 'visual-preset-card-copy';
-    const name = document.createElement('span'); name.className = 'visual-preset-name'; name.textContent = preset.label;
-    const description = document.createElement('span'); description.className = 'visual-preset-description'; description.textContent = preset.description;
-    copy.append(name, description); content.append(preview, copy); label.append(input, content);
+
+    const copy = document.createElement('span');
+    copy.className = 'visual-preset-card-copy';
+    const name = document.createElement('span');
+    name.className = 'visual-preset-name';
+    name.textContent = preset.label;
+    const description = document.createElement('span');
+    description.className = 'visual-preset-description';
+    description.textContent = preset.description;
+    copy.append(name, description);
+    content.append(preview, copy);
+    label.append(input, content);
     visualPresetOptions.append(label);
   }
-  if (!presets.some((preset) => preset.id === defaultPresetId)) throw new Error('El preset visual predeterminado no está disponible.');
+
+  if (!presets.some((preset) => preset.id === defaultPresetId)) {
+    throw new Error('El preset visual predeterminado no está disponible.');
+  }
 }
 
 function applyVisualPreset(presetId) {
   const preset = visualPresets.find((item) => item.id === presetId);
-  if (!preset) throw new Error('El preset visual seleccionado no está disponible.');
-  visualPresetOptions.querySelectorAll('input[name="visualPresetId"]').forEach((input) => { input.checked = input.value === presetId; });
+  if (!preset) {
+    throw new Error('El preset visual seleccionado no está disponible.');
+  }
+
+  visualPresetOptions.querySelectorAll('input[name="visualPresetId"]').forEach((input) => {
+    input.checked = input.value === presetId;
+  });
+
   const options = preset.options;
   if (options.backgroundId) {
-    const target = Array.from(backgroundOptions.querySelectorAll('input[name="backgroundId"]')).find((input) => input.value === options.backgroundId);
-    if (target) target.checked = true;
+    const backgroundInput = Array.from(
+      backgroundOptions.querySelectorAll('input[name="backgroundId"]'),
+    ).find((input) => input.value === options.backgroundId);
+    if (backgroundInput) backgroundInput.checked = true;
   }
   if (options.workColor) workColorInput.value = options.workColor;
   if (options.breakColor) breakColorInput.value = options.breakColor;
   if (options.animationLevelId) animationLevelSelect.value = options.animationLevelId;
+
   if (options.visualStyleId) {
-    const target = visualStyleOptions.querySelector(`input[name="visualStyleId"][value="${options.visualStyleId}"]`);
-    if (target) target.checked = true;
+    const styleInput = visualStyleOptions.querySelector(
+      `input[name="visualStyleId"][value="${options.visualStyleId}"]`,
+    );
+    if (styleInput) styleInput.checked = true;
   }
+
   if (options.fontId) fontSelect.value = options.fontId;
   if (options.timerSize) timerSizeInput.value = String(options.timerSize);
   if (options.timerPosition) timerPositionSelect.value = options.timerPosition;
-  if (typeof options.showPhaseLabels === 'boolean') showPhaseLabelsInput.checked = options.showPhaseLabels;
+  if (typeof options.showPhaseLabels === 'boolean') {
+    showPhaseLabelsInput.checked = options.showPhaseLabels;
+  }
   if (options.workLabel) workLabelInput.value = options.workLabel;
   if (options.breakLabel) breakLabelInput.value = options.breakLabel;
-  if (options.focusRingColors) Object.entries(options.focusRingColors).forEach(([key, color]) => {
-    if (focusRingColorInputs[key]) focusRingColorInputs[key].value = color;
-  });
-  if (typeof options.focusRingDiscTransparent === 'boolean') focusRingDiscTransparentInput.checked = options.focusRingDiscTransparent;
-  updateAppearanceOptions(); updateVisualControls(); updateFontPreview(); clearPreview();
+
+  if (options.focusRingColors) {
+    for (const [key, color] of Object.entries(options.focusRingColors)) {
+      if (focusRingColorInputs[key]) focusRingColorInputs[key].value = color;
+    }
+  }
+  if (typeof options.focusRingDiscTransparent === 'boolean') {
+    focusRingDiscTransparentInput.checked = options.focusRingDiscTransparent;
+  }
+
+  updateAppearanceOptions();
+  updateVisualControls();
+  updateFontPreview();
+  clearPreview();
 }
 
 function renderVisualStyles(styles, defaultVisualStyleId) {
@@ -604,7 +656,9 @@ async function loadConfig() {
 }
 
 visualPresetOptions.addEventListener('change', (event) => {
-  if (event.target.matches('input[name="visualPresetId"]')) applyVisualPreset(event.target.value);
+  if (event.target.matches('input[name="visualPresetId"]')) {
+    applyVisualPreset(event.target.value);
+  }
 });
 backgroundOptions.addEventListener('change', updateAppearanceOptions);
 backgroundUploadButton.addEventListener('click', async () => {
