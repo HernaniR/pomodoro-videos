@@ -388,6 +388,17 @@ test('typography presets keep primary and secondary fonts independent', async ()
   const legacy = validateRenderRequest({ fontId: 'montserrat' }, config);
   assert.equal(legacy.primaryFontId, 'montserrat');
   assert.equal(legacy.secondaryFontId, 'montserrat');
+  for (const [fontWeightId, expectedRatio] of [['regular', 0], ['medium', 0.018], ['bold', 0.04]]) {
+    const weighted = validateRenderRequest({ fontWeightId }, config);
+    assert.equal(weighted.fontWeightId, fontWeightId);
+    const graph = buildFilterGraph({ ...config.render, ...weighted, visualStyleId: 'classic' });
+    if (expectedRatio === 0) assert.doesNotMatch(graph, /borderw=[1-9]/);
+    else assert.match(graph, /borderw=[1-9]/);
+  }
+  for (const fontWeightId of ['heavy', '', null]) {
+    assert.throws(() => validateRenderRequest({ fontWeightId }, config),
+      (error) => error instanceof HttpError && error.statusCode === 400);
+  }
   const modernOptions = validateRenderRequest({ typographyPresetId: 'modern' }, config);
   for (const visualStyleId of ['classic', 'horizon', 'focus-ring']) {
     const graph = buildFilterGraph({ ...config.render, ...modernOptions, visualStyleId });
@@ -1653,6 +1664,8 @@ test('API validates JSON, returns progress, and serves only completed output', a
   );
   assert.equal(publicConfig.defaultFontId, DEFAULT_FONT_ID);
   assert.equal(publicConfig.defaultSecondaryFontId, DEFAULT_FONT_ID);
+  assert.equal(publicConfig.defaultFontWeightId, 'regular');
+  assert.deepEqual(publicConfig.fontWeights, [{ id: 'regular', label: 'Regular' }, { id: 'medium', label: 'Medium' }, { id: 'bold', label: 'Bold' }]);
   assert.deepEqual(publicConfig.fonts, listFonts());
   assert.deepEqual(publicConfig.visualPresets, listVisualPresets());
   assert.deepEqual(publicConfig.typographyPresets, listTypographyPresets());
