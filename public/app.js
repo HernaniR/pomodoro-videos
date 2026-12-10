@@ -28,6 +28,7 @@ const visualPresetOptions = document.querySelector('#visual-preset-options');
 const typographyPresetOptions = document.querySelector('#typography-preset-options');
 const primaryFontSelect = document.querySelector('#primary-font-id');
 const secondaryFontSelect = document.querySelector('#secondary-font-id');
+const fontWeightSelect = document.querySelector('#font-weight-id');
 const fontPreview = document.querySelector('#font-preview');
 const timerPositionSelect = document.querySelector('#timer-position');
 const timerPositionField = document.querySelector('#timer-position-field');
@@ -283,6 +284,7 @@ function applyVisualPreset(presetId) {
       input.checked = input.value === 'custom';
     });
   }
+  if (options.fontWeightId) fontWeightSelect.value = options.fontWeightId;
   if (options.timerSize) timerSizeInput.value = String(options.timerSize);
   if (options.timerPosition) timerPositionSelect.value = options.timerPosition;
   if (typeof options.showPhaseLabels === 'boolean') {
@@ -411,16 +413,19 @@ function updateFontPreview() {
   const secondaryId = secondaryFontSelect.value;
   const primaryFamily = FONT_PREVIEW_FAMILIES[primaryId];
   const secondaryFamily = FONT_PREVIEW_FAMILIES[secondaryId];
+  const fontWeight = fontWeightSelect.value === 'bold' ? '700' : fontWeightSelect.value === 'medium' ? '500' : '400';
   if (!primaryFamily || !secondaryFamily) return;
   fontPreview.replaceChildren();
   const timer = document.createElement('strong');
   timer.textContent = '25:00';
   timer.style.fontFamily = primaryFamily;
+  timer.style.fontWeight = fontWeight;
   const label = document.createElement('span');
   label.textContent = 'WORK · FOCUS SESSION';
   label.style.fontFamily = secondaryFamily;
+  label.style.fontWeight = fontWeight;
   const details = document.createElement('small');
-  details.textContent = `Principal: ${primaryFontSelect.selectedOptions[0]?.textContent ?? ''} · Secundaria: ${secondaryFontSelect.selectedOptions[0]?.textContent ?? ''}`;
+  details.textContent = `Principal: ${primaryFontSelect.selectedOptions[0]?.textContent ?? ''} · Secundaria: ${secondaryFontSelect.selectedOptions[0]?.textContent ?? ''} · ${fontWeightSelect.selectedOptions[0]?.textContent ?? ''}`;
   fontPreview.append(timer, label, details);
 }
 
@@ -474,6 +479,9 @@ function applyTypographyPreset(presetId) {
   }
   if (preset.options.secondaryFontId) {
     secondaryFontSelect.value = preset.options.secondaryFontId;
+  }
+  if (preset.options.fontWeightId) {
+    fontWeightSelect.value = preset.options.fontWeightId;
   }
   updateFontPreview();
   clearPreview();
@@ -645,6 +653,8 @@ async function loadConfig() {
       || !Array.isArray(config.typographyPresets)
       || typeof config.defaultFontId !== 'string'
       || typeof config.defaultSecondaryFontId !== 'string'
+      || typeof config.defaultFontWeightId !== 'string'
+      || !Array.isArray(config.fontWeights)
       || !Array.isArray(config.fonts)
       || !Array.isArray(config.timerPositions)
       || !Number.isInteger(config.minTimerSize)
@@ -684,6 +694,8 @@ async function loadConfig() {
       'El catálogo de tipografías principales recibido no tiene el formato esperado.');
     renderSelectOptions(secondaryFontSelect, config.fonts, config.defaultSecondaryFontId,
       'El catálogo de tipografías secundarias recibido no tiene el formato esperado.');
+    renderSelectOptions(fontWeightSelect, config.fontWeights, config.defaultFontWeightId,
+      'El catálogo de pesos tipográficos recibido no tiene el formato esperado.');
     updateFontPreview();
     renderSelectOptions(
       timerPositionSelect,
@@ -794,6 +806,10 @@ backgroundUploadButton.addEventListener('click', async () => {
 });
 primaryFontSelect.addEventListener('change', updateFontPreview);
 secondaryFontSelect.addEventListener('change', updateFontPreview);
+fontWeightSelect.addEventListener('change', () => {
+  updateFontPreview();
+  clearPreview();
+});
 typographyPresetOptions.addEventListener('change', (event) => {
   if (event.target.matches('input[name="typographyPresetId"]')) {
     applyTypographyPreset(event.target.value);
@@ -893,6 +909,7 @@ function buildRenderPayload() {
     timerPosition: timerPositionSelect.value,
     primaryFontId: primaryFontSelect.value,
     secondaryFontId: secondaryFontSelect.value,
+    fontWeightId: fontWeightSelect.value,
     showPhaseLabels: showPhaseLabelsInput.checked,
     audioTrackId: audioTrackSelect.value,
     phaseChimesEnabled: phaseChimesEnabledInput.checked,
