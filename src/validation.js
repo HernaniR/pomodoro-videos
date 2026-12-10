@@ -12,6 +12,9 @@ const {
 } = require('./render/audio');
 const {
   DEFAULT_BREAK_LABEL,
+  DEFAULT_VISUAL_PRESET_ID,
+  getVisualPreset,
+  isVisualPresetId,
   DEFAULT_FOCUS_RING_COLORS,
   DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
   DEFAULT_FONT_ID,
@@ -48,6 +51,7 @@ function validateRenderRequest(value, config, customBackgrounds = null) {
   const allowedKeys = new Set([
     'workSeconds',
     'breakSeconds',
+    'visualPresetId',
     'cycleCount',
     'workColor',
     'breakColor',
@@ -73,7 +77,16 @@ function validateRenderRequest(value, config, customBackgrounds = null) {
     }
   }
 
+  const visualPresetId = Object.hasOwn(value, 'visualPresetId')
+    ? value.visualPresetId
+    : DEFAULT_VISUAL_PRESET_ID;
+  if (!isVisualPresetId(visualPresetId)) {
+    throw new HttpError(400, 'Invalid visualPresetId; expected a supported visual preset ID');
+  }
+  value = { ...getVisualPreset(visualPresetId).options, ...value };
+
   const render = { ...config.render };
+  render.visualPresetId = visualPresetId;
   for (const key of ['workSeconds', 'breakSeconds']) {
     if (Object.hasOwn(value, key)) {
       const maximum = key === 'workSeconds'
