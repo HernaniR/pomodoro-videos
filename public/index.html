@@ -203,13 +203,22 @@
                     <span class="field-label">Nivel de animación</span>
                     <select id="animation-level" name="animationLevelId"></select>
                   </label>
+                  <div class="typography-preset-section">
+                    <span class="field-label" id="typography-preset-label">Presets tipográficos</span>
+                    <span class="field-hint">Fuente principal para el temporizador y cifras; secundaria para etiquetas y textos auxiliares.</span>
+                    <div id="typography-preset-options" class="typography-preset-options" role="radiogroup" aria-labelledby="typography-preset-label"></div>
+                  </div>
                   <label class="visual-field">
-                    <span class="field-label">Tipografía</span>
-                    <select id="font-id" name="fontId"></select>
-                    <span id="font-preview" class="font-preview" aria-live="polite">
-                      25:00 · WORK — Vista previa tipográfica
-                    </span>
+                    <span class="field-label">Fuente principal · Temporizador y cifras</span>
+                    <select id="primary-font-id" name="primaryFontId"></select>
                   </label>
+                  <label class="visual-field">
+                    <span class="field-label">Fuente secundaria · Etiquetas y textos</span>
+                    <select id="secondary-font-id" name="secondaryFontId"></select>
+                  </label>
+                  <span id="font-preview" class="font-preview" aria-live="polite">
+                    25:00 · WORK — Vista previa tipográfica
+                  </span>
                   <label id="timer-position-field" class="visual-field">
                     <span class="field-label">Posición del contador</span>
                     <select id="timer-position" name="timerPosition"></select>
