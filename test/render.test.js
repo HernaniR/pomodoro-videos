@@ -400,8 +400,8 @@ test('typography presets keep primary and secondary fonts independent', async ()
     const weighted = validateRenderRequest({ fontWeightId }, config);
     assert.equal(weighted.fontWeightId, fontWeightId);
     const graph = buildFilterGraph({ ...config.render, ...weighted, visualStyleId: 'classic' });
-    if (expectedRatio === 0) assert.doesNotMatch(graph, /borderw=[1-9]/);
-    else assert.match(graph, /borderw=[1-9]/);
+    if (expectedRatio === 0) assert.doesNotMatch(graph, /(?:^|:)borderw=[1-9]/);
+    else assert.match(graph, /(?:^|:)borderw=[1-9]/);
   }
   for (const fontWeightId of ['heavy', '', null]) {
     assert.throws(() => validateRenderRequest({ fontWeightId }, config),
