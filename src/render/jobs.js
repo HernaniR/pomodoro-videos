@@ -308,7 +308,7 @@ class RenderJobs {
         return;
       }
 
-      job.progressPercent = 99.5;
+      job.progressPercent = 99;
       this.spawnStage(job, 'thumbnail', [
         '-hide_banner',
         '-loglevel', 'error',
@@ -320,6 +320,7 @@ class RenderJobs {
         '-vf', 'scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1',
         '-q:v', '2',
         '-f', 'image2',
+        '-update', '1',
         job.thumbnailTemporaryPath,
       ]);
       await this.removeCycle(job);
