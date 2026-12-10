@@ -165,6 +165,8 @@ decreciente; funciona con cualquier apariencia. El contador usa las fuentes
 locales disponibles y no carga fuentes de Internet. El número de ciclo no se
 muestra porque los ciclos se ensamblan repitiendo el mismo segmento visual.
 
+Los pesos tipográficos `regular`, `medium` y `bold` se aplican de forma uniforme a la fuente principal y secundaria. Como FFmpeg `drawtext` no expone el eje de peso de las fuentes variables incluidas, `medium` y `bold` se simulan con un contorno del mismo color del texto; la vista previa web utiliza el peso nativo de cada fuente variable.
+
 Los niveles `subtle` y `dynamic` desplazan lentamente los fondos de imagen y
 aplican un fundido suave entre trabajo y descanso. Los fondos de color sólido
 permanecen estáticos, pero conservan el fundido. Si no se envía
