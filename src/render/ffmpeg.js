@@ -18,6 +18,7 @@ const {
   DEFAULT_FOCUS_RING_COLORS,
   DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
   DEFAULT_FONT_ID,
+  DEFAULT_SECONDARY_FONT_ID,
   DEFAULT_SHOW_PHASE_LABELS,
   DEFAULT_TIMER_POSITION,
   DEFAULT_TIMER_SIZE,
@@ -111,7 +112,8 @@ function buildRoundedRectangleExpression({ width, height, radius, centerY }) {
 function buildCardAlphaExpression({
   width,
   height,
-  fontId,
+  primaryFontId,
+  secondaryFontId,
   showPhaseLabels,
   phaseLabel,
   labelSize,
@@ -122,7 +124,7 @@ function buildCardAlphaExpression({
   position,
 }) {
   const panels = [];
-  const addPanel = (text, fontSize, border, y) => {
+  const addPanel = (text, fontSize, border, y, fontId) => {
     const radius = Math.max(2, Math.round(height * 0.014));
     const panelWidth = Math.min(
       width - radius * 2,
@@ -147,9 +149,9 @@ function buildCardAlphaExpression({
   };
 
   if (showPhaseLabels) {
-    addPanel(phaseLabel, labelSize, labelBorder, position.labelY);
+    addPanel(phaseLabel, labelSize, labelBorder, position.labelY, secondaryFontId);
   }
-  addPanel(timerText, timerFontSize, timerBorder, position.timerY);
+  addPanel(timerText, timerFontSize, timerBorder, position.timerY, primaryFontId);
 
   const top = Math.floor(Math.min(...panels.map((panel) => panel.top)));
   const bottom = Math.ceil(Math.max(...panels.map((panel) => panel.bottom)));
@@ -179,15 +181,18 @@ function getDrawtextParts({
   timerSize = DEFAULT_TIMER_SIZE,
   timerPosition = DEFAULT_TIMER_POSITION,
   fontId = DEFAULT_FONT_ID,
+  primaryFontId = fontId,
+  secondaryFontId = fontId ?? DEFAULT_SECONDARY_FONT_ID,
   showPhaseLabels = DEFAULT_SHOW_PHASE_LABELS,
   workLabel = DEFAULT_WORK_LABEL,
   breakLabel = DEFAULT_BREAK_LABEL,
 }, roundedCards = false) {
   const visualStyle = getVisualStyle(visualStyleId);
   const animationLevel = getAnimationLevel(animationLevelId);
-  const font = getFont(fontId);
+  const primaryFont = getFont(primaryFontId);
+  const secondaryFont = getFont(secondaryFontId);
   const position = getTimerPosition(timerPosition);
-  if (!visualStyle || !animationLevel || !font || !position) {
+  if (!visualStyle || !animationLevel || !primaryFont || !secondaryFont || !position) {
     throw new Error('Unsupported visual render option');
   }
 
@@ -195,7 +200,8 @@ function getDrawtextParts({
   const timerFontSize = Math.round(height * visualStyle.timerSizeRatio * timerSize / 100);
   const phaseLabel = phase === 'work' ? workLabel : breakLabel;
   const timer = buildTimerText(timerSeconds);
-  const fontOption = getFontOption(font);
+  const primaryFontOption = getFontOption(primaryFont);
+  const secondaryFontOption = getFontOption(secondaryFont);
   const softLabelBorder = Math.max(4, Math.round(height * 0.025));
   const softTimerBorder = Math.max(5, Math.round(height * 0.03));
   const editorialLabelBorder = Math.max(1, Math.round(height * 0.002));
@@ -232,11 +238,11 @@ function getDrawtextParts({
   const textFilters = [];
   if (showPhaseLabels) {
     textFilters.push(
-      `drawtext=${fontOption}:text='${phaseLabel}':fontcolor=${visualStyle.labelColor}:fontsize=${labelSize}:x=(w-text_w)/2:y=${position.labelY}${labelEffects}`,
+      `drawtext=${secondaryFontOption}:text='${phaseLabel}':fontcolor=${visualStyle.labelColor}:fontsize=${labelSize}:x=(w-text_w)/2:y=${position.labelY}${labelEffects}`,
     );
   }
   textFilters.push(
-    `drawtext=${fontOption}:text='${timer}':fontcolor=${visualStyle.timerColor}:fontsize=${timerFontSize}:x=(w-text_w)/2:y=${position.timerY}${timerEffects}`,
+    `drawtext=${primaryFontOption}:text='${timer}':fontcolor=${visualStyle.timerColor}:fontsize=${timerFontSize}:x=(w-text_w)/2:y=${position.timerY}${timerEffects}`,
   );
 
   return {
@@ -248,7 +254,8 @@ function getDrawtextParts({
       ? buildCardAlphaExpression({
         width,
         height,
-        fontId,
+        primaryFontId,
+        secondaryFontId,
         showPhaseLabels,
         phaseLabel,
         labelSize,
@@ -314,13 +321,16 @@ function buildHorizonPhaseGraph(inputLabel, outputName, options, transitionFilte
     width,
     height,
     fontId = DEFAULT_FONT_ID,
+    primaryFontId = fontId,
+    secondaryFontId = fontId ?? DEFAULT_SECONDARY_FONT_ID,
     timerSize = DEFAULT_TIMER_SIZE,
     showPhaseLabels = DEFAULT_SHOW_PHASE_LABELS,
     workLabel = DEFAULT_WORK_LABEL,
     breakLabel = DEFAULT_BREAK_LABEL,
   } = options;
   const visualStyle = getVisualStyle(options.visualStyleId ?? DEFAULT_VISUAL_STYLE_ID);
-  const font = getFont(fontId);
+  const primaryFont = getFont(primaryFontId);
+  const secondaryFont = getFont(secondaryFontId);
   const phaseColors = visualStyle.phaseColors[phase];
   const phaseLabel = phase === 'work' ? workLabel : breakLabel;
   const timerFontSize = Math.round(height * visualStyle.timerSizeRatio * timerSize / 100);
@@ -335,16 +345,16 @@ function buildHorizonPhaseGraph(inputLabel, outputName, options, transitionFilte
 
   if (showPhaseLabels) {
     filters.push(
-      `drawtext=${getFontOption(font)}:text='${phaseLabel}':fontcolor=${phaseColors.ink}:fontsize=${metadataFontSize}:x=w*0.16:y=h*0.09`,
+      `drawtext=${getFontOption(secondaryFont)}:text='${phaseLabel}':fontcolor=${phaseColors.ink}:fontsize=${metadataFontSize}:x=w*0.16:y=h*0.09`,
     );
   }
   filters.push(
-    `drawtext=${getFontOption(getFont('mono'))}:text='POMODORO STUDIO':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=(w-text_w)/2:y=h*0.09`,
-    `drawtext=${getFontOption(getFont('mono'))}:text='FOCUS SESSION':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=w*0.75:y=h*0.09`,
-    `drawtext=${getFontOption(font)}:text='${timerText}':fontcolor=${phaseColors.ink}:fontsize=${timerFontSize}:x=(w-text_w)/2:y=h*0.16`,
+    `drawtext=${getFontOption(secondaryFont)}:text='POMODORO STUDIO':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=(w-text_w)/2:y=h*0.09`,
+    `drawtext=${getFontOption(secondaryFont)}:text='FOCUS SESSION':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=w*0.75:y=h*0.09`,
+    `drawtext=${getFontOption(primaryFont)}:text='${timerText}':fontcolor=${phaseColors.ink}:fontsize=${timerFontSize}:x=(w-text_w)/2:y=h*0.16`,
     `drawbox=x=${progressX}:y=${progressY}:w=${progressWidth}:h=${progressHeight}:color=${phaseColors.track}@0.14:t=fill`,
     `drawbox=x=${progressX}:y=${progressY}:w='${progressWidth}*(1-t/${durationSeconds})':h=${progressHeight}:color=${phaseColors.accent}:t=fill`,
-    `drawtext=${getFontOption(font)}:text='${phaseColors.subtitle}':fontcolor=${phaseColors.muted}:fontsize=${subtitleFontSize}:x=(w-text_w)/2:y=h*0.48`,
+    `drawtext=${getFontOption(secondaryFont)}:text='${phaseColors.subtitle}':fontcolor=${phaseColors.muted}:fontsize=${subtitleFontSize}:x=(w-text_w)/2:y=h*0.48`,
   );
 
   return [
@@ -386,6 +396,8 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
     fps,
     timerSize = DEFAULT_TIMER_SIZE,
     fontId = DEFAULT_FONT_ID,
+    primaryFontId = fontId,
+    secondaryFontId = fontId ?? DEFAULT_SECONDARY_FONT_ID,
     showPhaseLabels = DEFAULT_SHOW_PHASE_LABELS,
     imageBackground = false,
     animationLevelId = DEFAULT_ANIMATION_LEVEL_ID,
@@ -396,7 +408,8 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
     workLabel = DEFAULT_WORK_LABEL,
     breakLabel = DEFAULT_BREAK_LABEL,
   } = options;
-  const font = getFont(fontId);
+  const primaryFont = getFont(primaryFontId);
+  const secondaryFont = getFont(secondaryFontId);
   const focusRingColors = {
     ...DEFAULT_FOCUS_RING_COLORS,
     ...(options.focusRingColors ?? {}),
@@ -481,7 +494,7 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
     Math.round(height * 0.145),
     Math.floor(
       (width - durationTextX - Math.round(width * 0.035))
-        / estimateTextWidth(durationText, fontId, 1),
+        / estimateTextWidth(durationText, primaryFontId, 1),
     ),
   ));
   const timerY = ringY + ringSize * 0.35;
@@ -496,13 +509,13 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
     Math.floor(
       (infoTextAvailableWidth - infoTextGap)
         / (
-          estimateTextWidth(workInfoText, fontId, 1)
-          + estimateTextWidth(breakInfoText, fontId, 1)
+          estimateTextWidth(workInfoText, secondaryFontId, 1)
+          + estimateTextWidth(breakInfoText, secondaryFontId, 1)
         ),
     ),
   ));
-  const workInfoTextWidth = estimateTextWidth(workInfoText, fontId, infoTextFontSize);
-  const breakInfoTextWidth = estimateTextWidth(breakInfoText, fontId, infoTextFontSize);
+  const workInfoTextWidth = estimateTextWidth(workInfoText, secondaryFontId, infoTextFontSize);
+  const breakInfoTextWidth = estimateTextWidth(breakInfoText, secondaryFontId, infoTextFontSize);
   const infoTextGroupWidth = workInfoTextWidth + infoTextGap + breakInfoTextWidth;
   const infoTextStartX = infoTextLeft;
   const infoTextY = Math.round(height * 0.61);
@@ -510,15 +523,15 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
 
   if (showPhaseLabels) {
     textFilters.push(
-      `drawtext=${getFontOption(font)}:text='${phaseLabel}':fontcolor=${formatColor(focusRingColors.phaseLabel)}:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${ringX + ringSize / 2}-text_w/2:y=${ringY + ringSize * 0.62}`,
+      `drawtext=${getFontOption(secondaryFont)}:text='${phaseLabel}':fontcolor=${formatColor(focusRingColors.phaseLabel)}:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${ringX + ringSize / 2}-text_w/2:y=${ringY + ringSize * 0.62}`,
     );
   }
   textFilters.push(
-    `drawtext=${getFontOption(font)}:text='${timerText}':fontcolor=${formatColor(focusRingColors.timer)}:fontsize=${timerFontSize}:x=${ringX + ringSize / 2}-text_w/2:y=${timerY}`,
-    `drawtext=${getFontOption(font)}:text='P O M O D O R O':fontcolor=${formatColor(focusRingColors.progress)}:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${durationTextX}:y=${Math.round(height * 0.31)}`,
-    `drawtext=${getFontOption(font)}:text='${durationText}':fontcolor=${formatColor(focusRingColors.timer)}:fontsize=${durationTextFontSize}:x=${durationTextX}:y=${Math.round(height * 0.405)}`,
-    `drawtext=${getFontOption(font)}:text='${workInfoText}':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${infoTextFontSize}:x=${infoTextStartX}:y=${infoTextY}`,
-    `drawtext=${getFontOption(font)}:text='${breakInfoText}':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${infoTextFontSize}:x=${infoTextStartX + workInfoTextWidth + infoTextGap}:y=${infoTextY}`,
+    `drawtext=${getFontOption(primaryFont)}:text='${timerText}':fontcolor=${formatColor(focusRingColors.timer)}:fontsize=${timerFontSize}:x=${ringX + ringSize / 2}-text_w/2:y=${timerY}`,
+    `drawtext=${getFontOption(secondaryFont)}:text='P O M O D O R O':fontcolor=${formatColor(focusRingColors.progress)}:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${durationTextX}:y=${Math.round(height * 0.31)}`,
+    `drawtext=${getFontOption(primaryFont)}:text='${durationText}':fontcolor=${formatColor(focusRingColors.timer)}:fontsize=${durationTextFontSize}:x=${durationTextX}:y=${Math.round(height * 0.405)}`,
+    `drawtext=${getFontOption(secondaryFont)}:text='${workInfoText}':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${infoTextFontSize}:x=${infoTextStartX}:y=${infoTextY}`,
+    `drawtext=${getFontOption(secondaryFont)}:text='${breakInfoText}':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${infoTextFontSize}:x=${infoTextStartX + workInfoTextWidth + infoTextGap}:y=${infoTextY}`,
   );
 
   return [
@@ -638,6 +651,8 @@ function buildFilterGraph(render, customBackgrounds = null) {
     timerSize: render.timerSize,
     timerPosition: render.timerPosition,
     fontId: render.fontId,
+    primaryFontId: render.primaryFontId ?? render.fontId,
+    secondaryFontId: render.secondaryFontId ?? render.fontId,
     showPhaseLabels: render.showPhaseLabels,
     workLabel: render.workLabel,
     breakLabel: render.breakLabel,
