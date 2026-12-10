@@ -202,8 +202,10 @@ function getDrawtextParts({
 
   const labelSize = Math.round(height * visualStyle.labelSizeRatio);
   const timerFontSize = Math.round(height * visualStyle.timerSizeRatio * timerSize / 100);
-  const labelWeightBorder = Math.round(Math.round(height * visualStyle.labelSizeRatio) * fontWeight.borderRatio);
-  const timerWeightBorder = Math.round(timerFontSize * fontWeight.borderRatio);
+  const labelWeightBorder = fontWeight.borderRatio === 0 ? 0
+    : Math.max(1, Math.round(labelSize * fontWeight.borderRatio));
+  const timerWeightBorder = fontWeight.borderRatio === 0 ? 0
+    : Math.max(1, Math.round(timerFontSize * fontWeight.borderRatio));
   const phaseLabel = phase === 'work' ? workLabel : breakLabel;
   const timer = buildTimerText(timerSeconds);
   const primaryFontOption = getFontOption(primaryFont);
@@ -347,7 +349,8 @@ function buildHorizonPhaseGraph(inputLabel, outputName, options, transitionFilte
   const timerFontSize = Math.round(height * visualStyle.timerSizeRatio * timerSize / 100);
   const metadataFontSize = Math.max(1, Math.round(height * 0.017));
   const weightEffect = (fontSize, color) => {
-    const borderWidth = Math.round(fontSize * fontWeight.borderRatio);
+    const borderWidth = fontWeight.borderRatio === 0 ? 0
+      : Math.max(1, Math.round(fontSize * fontWeight.borderRatio));
     return borderWidth > 0 ? `:borderw=${borderWidth}:bordercolor=${color}` : '';
   };
   const subtitleFontSize = Math.max(1, Math.round(height * 0.02));
@@ -538,7 +541,8 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
   const infoTextY = Math.round(height * 0.61);
   const textFilters = [];
   const weightEffect = (fontSize, color) => {
-    const borderWidth = Math.round(fontSize * fontWeight.borderRatio);
+    const borderWidth = fontWeight.borderRatio === 0 ? 0
+      : Math.max(1, Math.round(fontSize * fontWeight.borderRatio));
     return borderWidth > 0 ? `:borderw=${borderWidth}:bordercolor=${formatColor(color)}` : '';
   };
 
