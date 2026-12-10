@@ -83,16 +83,30 @@ function validateRenderRequest(value, config, customBackgrounds = null) {
     }
   }
 
-  const visualPresetId = Object.hasOwn(value, 'visualPresetId') ? value.visualPresetId : DEFAULT_VISUAL_PRESET_ID;
-  if (!isVisualPresetId(visualPresetId)) throw new HttpError(400, 'Invalid visualPresetId; expected a supported visual preset ID');
-  const typographyPresetId = Object.hasOwn(value, 'typographyPresetId') ? value.typographyPresetId : DEFAULT_TYPOGRAPHY_PRESET_ID;
-  if (!isTypographyPresetId(typographyPresetId)) throw new HttpError(400, 'Invalid typographyPresetId; expected a supported typography preset ID');
+  const visualPresetId = Object.hasOwn(value, 'visualPresetId')
+    ? value.visualPresetId
+    : DEFAULT_VISUAL_PRESET_ID;
+  if (!isVisualPresetId(visualPresetId)) {
+    throw new HttpError(400, 'Invalid visualPresetId; expected a supported visual preset ID');
+  }
+  const typographyPresetId = Object.hasOwn(value, 'typographyPresetId')
+    ? value.typographyPresetId
+    : DEFAULT_TYPOGRAPHY_PRESET_ID;
+  if (!isTypographyPresetId(typographyPresetId)) {
+    throw new HttpError(400, 'Invalid typographyPresetId; expected a supported typography preset ID');
+  }
   const explicitOptions = value;
-  if (Object.hasOwn(explicitOptions, 'fontId') && !isFontId(explicitOptions.fontId)) throw new HttpError(400, 'Invalid fontId; expected a supported font ID');
+  if (Object.hasOwn(explicitOptions, 'fontId') && !isFontId(explicitOptions.fontId)) {
+    throw new HttpError(400, 'Invalid fontId; expected a supported font ID');
+  }
   const visualPresetOptions = getVisualPreset(visualPresetId).options;
   const typographyPresetOptions = getTypographyPreset(typographyPresetId).options;
   value = { ...visualPresetOptions, ...typographyPresetOptions, ...explicitOptions };
-  const legacyFontId = Object.hasOwn(explicitOptions, 'fontId') ? explicitOptions.fontId : Object.hasOwn(typographyPresetOptions, 'primaryFontId') ? undefined : visualPresetOptions.fontId;
+  const legacyFontId = Object.hasOwn(explicitOptions, 'fontId')
+    ? explicitOptions.fontId
+    : Object.hasOwn(typographyPresetOptions, 'primaryFontId')
+      ? undefined
+      : visualPresetOptions.fontId;
   if (legacyFontId !== undefined) {
     if (!Object.hasOwn(explicitOptions, 'primaryFontId')) value.primaryFontId = legacyFontId;
     if (!Object.hasOwn(explicitOptions, 'secondaryFontId')) value.secondaryFontId = legacyFontId;
@@ -220,10 +234,18 @@ function validateRenderRequest(value, config, customBackgrounds = null) {
   }
   render.timerPosition = timerPosition;
 
-  const primaryFontId = Object.hasOwn(value, 'primaryFontId') ? value.primaryFontId : DEFAULT_FONT_ID;
-  const secondaryFontId = Object.hasOwn(value, 'secondaryFontId') ? value.secondaryFontId : DEFAULT_FONT_ID;
-  if (!isFontId(primaryFontId)) throw new HttpError(400, 'Invalid primaryFontId; expected a supported font ID');
-  if (!isFontId(secondaryFontId)) throw new HttpError(400, 'Invalid secondaryFontId; expected a supported font ID');
+  const primaryFontId = Object.hasOwn(value, 'primaryFontId')
+    ? value.primaryFontId
+    : DEFAULT_FONT_ID;
+  const secondaryFontId = Object.hasOwn(value, 'secondaryFontId')
+    ? value.secondaryFontId
+    : DEFAULT_FONT_ID;
+  if (!isFontId(primaryFontId)) {
+    throw new HttpError(400, 'Invalid primaryFontId; expected a supported font ID');
+  }
+  if (!isFontId(secondaryFontId)) {
+    throw new HttpError(400, 'Invalid secondaryFontId; expected a supported font ID');
+  }
   render.primaryFontId = primaryFontId;
   render.secondaryFontId = secondaryFontId;
   render.fontId = primaryFontId;
