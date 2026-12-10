@@ -25,7 +25,9 @@ const colorOptions = document.querySelector('#color-options');
 const animationLevelSelect = document.querySelector('#animation-level');
 const visualStyleOptions = document.querySelector('#visual-style-options');
 const visualPresetOptions = document.querySelector('#visual-preset-options');
-const fontSelect = document.querySelector('#font-id');
+const typographyPresetOptions = document.querySelector('#typography-preset-options');
+const primaryFontSelect = document.querySelector('#primary-font-id');
+const secondaryFontSelect = document.querySelector('#secondary-font-id');
 const fontPreview = document.querySelector('#font-preview');
 const timerPositionSelect = document.querySelector('#timer-position');
 const timerPositionField = document.querySelector('#timer-position-field');
@@ -60,6 +62,7 @@ let previewActive = false;
 let previewReady = false;
 let backgroundUploadConfig = null;
 let visualPresets = [];
+let typographyPresets = [];
 let previewDurationSeconds = 8;
 
 function setStatus(message) {
@@ -273,7 +276,13 @@ function applyVisualPreset(presetId) {
     if (styleInput) styleInput.checked = true;
   }
 
-  if (options.fontId) fontSelect.value = options.fontId;
+  if (options.fontId) {
+    primaryFontSelect.value = options.fontId;
+    secondaryFontSelect.value = options.fontId;
+    typographyPresetOptions.querySelectorAll('input[name="typographyPresetId"]').forEach((input) => {
+      input.checked = input.value === 'custom';
+    });
+  }
   if (options.timerSize) timerSizeInput.value = String(options.timerSize);
   if (options.timerPosition) timerPositionSelect.value = options.timerPosition;
   if (typeof options.showPhaseLabels === 'boolean') {
@@ -398,12 +407,76 @@ const FONT_PREVIEW_FAMILIES = Object.freeze({
 });
 
 function updateFontPreview() {
-  const fontId = fontSelect.value;
-  const family = FONT_PREVIEW_FAMILIES[fontId];
-  if (!family) return;
-  fontPreview.style.fontFamily = family;
-  fontPreview.dataset.fontId = fontId;
-  fontPreview.textContent = `25:00 · WORK — ${fontSelect.selectedOptions[0]?.textContent ?? ''}`;
+  const primaryId = primaryFontSelect.value;
+  const secondaryId = secondaryFontSelect.value;
+  const primaryFamily = FONT_PREVIEW_FAMILIES[primaryId];
+  const secondaryFamily = FONT_PREVIEW_FAMILIES[secondaryId];
+  if (!primaryFamily || !secondaryFamily) return;
+  fontPreview.replaceChildren();
+  const timer = document.createElement('strong');
+  timer.textContent = '25:00';
+  timer.style.fontFamily = primaryFamily;
+  const label = document.createElement('span');
+  label.textContent = 'WORK · FOCUS SESSION';
+  label.style.fontFamily = secondaryFamily;
+  const details = document.createElement('small');
+  details.textContent = `Principal: ${primaryFontSelect.selectedOptions[0]?.textContent ?? ''} · Secundaria: ${secondaryFontSelect.selectedOptions[0]?.textContent ?? ''}`;
+  fontPreview.append(timer, label, details);
+}
+
+function renderTypographyPresets(presets, defaultPresetId) {
+  if (!Array.isArray(presets) || presets.length === 0) {
+    throw new Error('El servidor no proporcionó presets tipográficos disponibles.');
+  }
+  typographyPresets = presets;
+  typographyPresetOptions.replaceChildren();
+  for (const preset of presets) {
+    if (typeof preset?.id !== 'string' || !/^[a-z0-9-]+$/.test(preset.id)
+      || typeof preset.label !== 'string' || typeof preset.description !== 'string'
+      || !preset.options || typeof preset.options !== 'object' || Array.isArray(preset.options)) {
+      throw new Error('El catálogo de presets tipográficos recibido no tiene el formato esperado.');
+    }
+    const card = document.createElement('label');
+    card.className = 'typography-preset-card';
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'typographyPresetId';
+    input.value = preset.id;
+    input.checked = preset.id === defaultPresetId;
+    const content = document.createElement('span');
+    content.className = 'typography-preset-card-content';
+    const title = document.createElement('strong');
+    title.textContent = preset.label;
+    const sample = document.createElement('span');
+    sample.className = `typography-preset-sample typography-preset-sample-${preset.id}`;
+    sample.textContent = '25:00';
+    const description = document.createElement('small');
+    description.textContent = preset.id === 'custom' ? 'Tu combinación' : preset.description;
+    content.append(title, sample, description);
+    card.append(input, content);
+    typographyPresetOptions.append(card);
+  }
+  if (!presets.some((preset) => preset.id === defaultPresetId)) {
+    throw new Error('El preset tipográfico predeterminado no está disponible.');
+  }
+}
+
+function applyTypographyPreset(presetId) {
+  const preset = typographyPresets.find((item) => item.id === presetId);
+  if (!preset) {
+    throw new Error('El preset tipográfico seleccionado no está disponible.');
+  }
+  typographyPresetOptions.querySelectorAll('input[name="typographyPresetId"]').forEach((input) => {
+    input.checked = input.value === presetId;
+  });
+  if (preset.options.primaryFontId) {
+    primaryFontSelect.value = preset.options.primaryFontId;
+  }
+  if (preset.options.secondaryFontId) {
+    secondaryFontSelect.value = preset.options.secondaryFontId;
+  }
+  updateFontPreview();
+  clearPreview();
 }
 
 function renderSelectOptions(select, options, defaultId, errorMessage) {
@@ -568,7 +641,10 @@ async function loadConfig() {
       || typeof config.defaultVisualStyleId !== 'string'
       || !Array.isArray(config.visualStyles)
       || !Array.isArray(config.visualPresets)
+      || typeof config.defaultTypographyPresetId !== 'string'
+      || !Array.isArray(config.typographyPresets)
       || typeof config.defaultFontId !== 'string'
+      || typeof config.defaultSecondaryFontId !== 'string'
       || !Array.isArray(config.fonts)
       || !Array.isArray(config.timerPositions)
       || !Number.isInteger(config.minTimerSize)
@@ -603,12 +679,11 @@ async function loadConfig() {
     );
     renderVisualStyles(config.visualStyles, config.defaultVisualStyleId);
     renderVisualPresets(config.visualPresets, 'custom');
-    renderSelectOptions(
-      fontSelect,
-      config.fonts,
-      config.defaultFontId,
-      'El catálogo de tipografías recibido no tiene el formato esperado.',
-    );
+    renderTypographyPresets(config.typographyPresets, config.defaultTypographyPresetId);
+    renderSelectOptions(primaryFontSelect, config.fonts, config.defaultFontId,
+      'El catálogo de tipografías principales recibido no tiene el formato esperado.');
+    renderSelectOptions(secondaryFontSelect, config.fonts, config.defaultSecondaryFontId,
+      'El catálogo de tipografías secundarias recibido no tiene el formato esperado.');
     updateFontPreview();
     renderSelectOptions(
       timerPositionSelect,
@@ -717,7 +792,13 @@ backgroundUploadButton.addEventListener('click', async () => {
     backgroundUploadButton.disabled = false;
   }
 });
-fontSelect.addEventListener('change', updateFontPreview);
+primaryFontSelect.addEventListener('change', updateFontPreview);
+secondaryFontSelect.addEventListener('change', updateFontPreview);
+typographyPresetOptions.addEventListener('change', (event) => {
+  if (event.target.matches('input[name="typographyPresetId"]')) {
+    applyTypographyPreset(event.target.value);
+  }
+});
 visualStyleOptions.addEventListener('change', () => {
   updateAppearanceOptions();
   updateVisualControls();
@@ -801,6 +882,7 @@ function buildRenderPayload() {
     .querySelector('input[name="visualStyleId"]:checked')?.value;
   const payload = {
     visualPresetId: visualPresetOptions.querySelector('input[name="visualPresetId"]:checked')?.value ?? 'custom',
+    typographyPresetId: typographyPresetOptions.querySelector('input[name="typographyPresetId"]:checked')?.value ?? 'custom',
     workSeconds: Number(workMinutesInput.value) * 60,
     breakSeconds: Number(breakMinutesInput.value) * 60,
     cycleCount: Number(cycleCountInput.value),
@@ -809,7 +891,8 @@ function buildRenderPayload() {
     visualStyleId,
     timerSize: Number(timerSizeInput.value),
     timerPosition: timerPositionSelect.value,
-    fontId: fontSelect.value,
+    primaryFontId: primaryFontSelect.value,
+    secondaryFontId: secondaryFontSelect.value,
     showPhaseLabels: showPhaseLabelsInput.checked,
     audioTrackId: audioTrackSelect.value,
     phaseChimesEnabled: phaseChimesEnabledInput.checked,

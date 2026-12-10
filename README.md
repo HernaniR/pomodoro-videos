@@ -10,7 +10,7 @@ Antes del render completo se puede generar y reproducir un clip visual breve
 para comprobar el fondo, la composición y las animaciones.
 Los avisos sintéticos diferenciados entre fases son opcionales, con volumen
 independiente de la pista ambiental, y vienen desactivados.
-La apariencia del fondo y la composición del contador se eligen por separado. La interfaz incluye cinco presets visuales completos, además del modo Personalizado.
+La apariencia del fondo y la composición del contador se eligen por separado. La interfaz incluye cinco presets visuales completos, además del modo Personalizado. Los presets tipográficos son independientes: combinan una fuente principal para el temporizador y las cifras con otra secundaria para etiquetas y textos auxiliares.
 Hay cinco composiciones: Clásico, Tarjeta suave, Editorial, Anillo de enfoque
 y Horizonte. El contador, la tipografía, las etiquetas de fase y el nivel de
 animación se pueden personalizar.
@@ -95,7 +95,9 @@ omite `backgroundId`, se mantiene el fondo sólido original; si se omite
   "visualStyleId": "soft-card",
   "timerSize": 115,
   "timerPosition": "bottom",
-  "fontId": "serif",
+  "primaryFontId": "lora",
+  "secondaryFontId": "manrope",
+  "typographyPresetId": "cozy",
   "showPhaseLabels": true,
   "workLabel": "ENFOQUE",
   "breakLabel": "PAUSA",
@@ -192,9 +194,9 @@ permanecen estáticos, pero conservan el fundido. Si no se envía
   del catálogo predefinido o de fondos guardados, además de `animationLevelId`
   y otras opciones visuales,
   `audioTrackId`, `audioVolume`, `phaseChimesEnabled`, `phaseChimeVolume`,
-  `visualPresetId` y `cycleCount` (entero de 1 a 12). Los presets aplican
-  valores visuales iniciales; cualquier opción visual enviada explícitamente
-  prevalece sobre la configuración del preset.
+  `visualPresetId`, `typographyPresetId`, `primaryFontId`, `secondaryFontId` y
+  `cycleCount` (entero de 1 a 12). El preset tipográfico se aplica después del
+  visual; las fuentes explícitas prevalecen sobre ambos.
   Omitir las nuevas opciones mantiene los valores predeterminados y la
   compatibilidad con clientes CLI anteriores; `cycleCount` omitido equivale a
   un ciclo.
@@ -263,4 +265,4 @@ progreso, validación y seguridad.
 
 El renderizador conserva las fuentes DejaVu como opciones predeterminadas e incorpora cuatro familias variables locales: **Manrope**, **Montserrat**, **Lora** y **Roboto Mono**. Los archivos TTF se almacenan en `assets/fonts/` y FFmpeg los carga mediante `drawtext=fontfile`; el render no necesita conexión a Internet ni que estas familias estén instaladas en el sistema. Cada familia incluye su archivo `OFL.txt` con la licencia SIL Open Font License correspondiente.
 
-Las familias están disponibles en el selector web y en la API/CLI mediante `fontId`. La interfaz carga los TTF desde rutas locales controladas y muestra una muestra tipográfica de la familia seleccionada. El render FFmpeg y la previsualización web utilizan los mismos archivos de fuente, sin depender de servicios externos.
+Las familias están disponibles en la interfaz y en la API/CLI. `primaryFontId` controla el temporizador y las cifras; `secondaryFontId`, las etiquetas y textos auxiliares. `fontId` se conserva por compatibilidad y, si se envía sin los campos nuevos, aplica la misma familia a ambos roles. Los presets tipográficos son `custom`, `modern`, `elegant`, `cozy` y `technical`; las cuatro combinaciones son Manrope/Roboto Mono, Lora/Montserrat, Lora/Manrope y Roboto Mono/Manrope. La interfaz muestra ambas familias en una vista previa conjunta. El render FFmpeg y la previsualización web utilizan los mismos archivos locales, sin depender de servicios externos.

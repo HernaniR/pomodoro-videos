@@ -198,17 +198,35 @@
                   aria-labelledby="visual-style-label"
                 ></div>
 
+                <section class="typography-panel" aria-labelledby="typography-preset-label">
+                  <div class="typography-panel-heading">
+                    <div>
+                      <span class="field-label" id="typography-preset-label">Estilo tipográfico</span>
+                      <span class="field-hint">Elige una combinación y ajusta cada fuente si lo necesitas.</span>
+                    </div>
+                    <span class="typography-role-hint">CONTADOR + ETIQUETAS</span>
+                  </div>
+                  <div id="typography-preset-options" class="typography-preset-options" role="radiogroup" aria-labelledby="typography-preset-label"></div>
+                  <div class="typography-customization">
+                    <label class="visual-field">
+                      <span class="field-label">Fuente principal <small>Temporizador y cifras</small></span>
+                      <select id="primary-font-id" name="primaryFontId"></select>
+                    </label>
+                    <label class="visual-field">
+                      <span class="field-label">Fuente secundaria <small>Etiquetas y textos auxiliares</small></span>
+                      <select id="secondary-font-id" name="secondaryFontId"></select>
+                    </label>
+                    <div id="font-preview" class="font-preview" aria-live="polite">
+                      <strong>25:00</strong><span>WORK · FOCUS SESSION</span>
+                      <small>Vista previa de las dos fuentes</small>
+                    </div>
+                  </div>
+                </section>
+
                 <div class="visual-controls">
                   <label class="visual-field">
                     <span class="field-label">Nivel de animación</span>
                     <select id="animation-level" name="animationLevelId"></select>
-                  </label>
-                  <label class="visual-field">
-                    <span class="field-label">Tipografía</span>
-                    <select id="font-id" name="fontId"></select>
-                    <span id="font-preview" class="font-preview" aria-live="polite">
-                      25:00 · WORK — Vista previa tipográfica
-                    </span>
                   </label>
                   <label id="timer-position-field" class="visual-field">
                     <span class="field-label">Posición del contador</span>
