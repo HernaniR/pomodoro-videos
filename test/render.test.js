@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const http = require('node:http');
 const {
+  access,
   mkdtemp,
   mkdir,
   readFile,
@@ -42,6 +43,7 @@ const {
 } = require('../src/render/audio');
 const {
   DEFAULT_BREAK_LABEL,
+  getFont,
   DEFAULT_FOCUS_RING_COLORS,
   DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
   DEFAULT_FONT_ID,
@@ -330,6 +332,39 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
     () => validateRenderRequest({ workSeconds: 0 }, config),
     (error) => error instanceof HttpError && error.statusCode === 400,
   );
+});
+
+test('bundled font catalog resolves local files for FFmpeg without changing legacy defaults', async () => {
+  const config = await loadConfig();
+  const fontIds = ['manrope', 'montserrat', 'lora', 'roboto-mono'];
+  for (const id of fontIds) {
+    const font = getFont(id);
+    assert.ok(font?.file, `${id} should declare a bundled font file`);
+    await access(path.resolve(__dirname, '..', font.file));
+    await access(path.resolve(__dirname, '..', 'assets/fonts', id, 'OFL.txt'));
+    assert.equal(validateRenderRequest({ fontId: id }, config).fontId, id);
+    const graph = buildFilterGraph({
+      ...createTestConfig(os.tmpdir()).render,
+      fontId: id,
+      visualStyleId: 'classic',
+      animationLevelId: 'none',
+    });
+    assert.match(graph, /fontfile='/, `${id} should render through fontfile`);
+    assert.ok(graph.includes(path.basename(font.file)), `${id} font file should be referenced in the FFmpeg graph`);
+    const fontPath = path.resolve(__dirname, '..', font.file);
+    runFfmpeg([
+      '-f', 'lavfi',
+      '-i', 'color=c=black:s=320x180:d=0.1',
+      '-vf', `drawtext=fontfile='${fontPath}':text='Font test':fontsize=32:fontcolor=white:x=10:y=10`,
+      '-frames:v', '1',
+      '-f', 'null',
+      '-',
+    ]);
+  }
+  assert.equal(getFont('sans').family, 'DejaVu Sans');
+  assert.equal(getFont('serif').family, 'DejaVu Serif');
+  assert.equal(getFont('mono').family, 'DejaVu Sans Mono');
+  assert.deepEqual(listFonts().map(({ id }) => id), ['sans', 'serif', 'mono', 'manrope', 'montserrat', 'lora', 'roboto-mono']);
 });
 
 test('timer expression uses FFmpeg frame timestamps and counts down by whole seconds', () => {
@@ -1552,9 +1587,23 @@ test('API validates JSON, returns progress, and serves only completed output', a
   );
   assert.equal(publicConfig.defaultFontId, DEFAULT_FONT_ID);
   assert.deepEqual(publicConfig.fonts, listFonts());
+  for (const [url, family] of [
+    ['/fonts/manrope/Manrope.ttf', 'Manrope'],
+    ['/fonts/montserrat/Montserrat.ttf', 'Montserrat'],
+    ['/fonts/lora/Lora.ttf', 'Lora'],
+    ['/fonts/roboto-mono/RobotoMono.ttf', 'RobotoMono'],
+  ]) {
+    const fontResponse = await fetch(`${baseUrl}${url}`);
+    assert.equal(fontResponse.status, 200);
+    assert.match(fontResponse.headers.get('content-type'), /font\/ttf/);
+    assert.ok((await fontResponse.arrayBuffer()).byteLength > 1000, `${family} font should be served as a real file`);
+  }
+  const unknownFontResponse = await fetch(`${baseUrl}/fonts/unknown/Unknown.ttf`);
+  assert.equal(unknownFontResponse.status, 404);
+
   assert.deepEqual(
     publicConfig.fonts.map(({ id }) => id),
-    ['sans', 'serif', 'mono'],
+    ['sans', 'serif', 'mono', 'manrope', 'montserrat', 'lora', 'roboto-mono'],
   );
   assert.deepEqual(publicConfig.timerPositions, listTimerPositions());
   assert.deepEqual(

@@ -94,6 +94,10 @@ const FONTS = Object.freeze([
   { id: 'sans', label: 'DejaVu Sans', family: 'DejaVu Sans' },
   { id: 'serif', label: 'DejaVu Serif', family: 'DejaVu Serif' },
   { id: 'mono', label: 'DejaVu Sans Mono', family: 'DejaVu Sans Mono' },
+  { id: 'manrope', label: 'Manrope', file: 'assets/fonts/manrope/Manrope.ttf' },
+  { id: 'montserrat', label: 'Montserrat', file: 'assets/fonts/montserrat/Montserrat.ttf' },
+  { id: 'lora', label: 'Lora', file: 'assets/fonts/lora/Lora.ttf' },
+  { id: 'roboto-mono', label: 'Roboto Mono', file: 'assets/fonts/roboto-mono/RobotoMono.ttf' },
 ]);
 
 const TIMER_POSITIONS = Object.freeze([

@@ -23,7 +23,7 @@ animación se pueden personalizar.
   `amix` y la fuente `aevalsrc`, y los encoders `libx264` y AAC.
 - `ffprobe` para inspeccionar metadatos de los vídeos.
 - Fuentes DejaVu Sans, DejaVu Serif y DejaVu Sans Mono disponibles para
-  `drawtext`.
+  `drawtext`; las familias adicionales incluidas se cargan desde archivos TTF locales.
 
 No se necesitan paquetes npm ni dependencias externas de Node.js. El servidor
 utiliza módulos nativos y escucha solo en `127.0.0.1`.
@@ -120,7 +120,8 @@ fondos subidos desde la interfaz. La pista de audio disponible es `soft-ambience
 Los niveles de animación son `none`, `subtle` y `dynamic`; `none` es el
 predeterminado para conservar el comportamiento actual. Las composiciones son
 `classic`, `soft-card`, `editorial`, `focus-ring` y `horizon`; las fuentes son
-`sans`, `serif` y `mono`; las posiciones son `center`, `top` y `bottom`.
+`sans`, `serif`, `mono`, `manrope`, `montserrat`, `lora` y `roboto-mono`;
+las posiciones son `center`, `top` y `bottom`.
 `timerSize` es un porcentaje entre 70 y 150. Las etiquetas admiten de 1 a 16 letras,
 números, espacios, guiones o guiones bajos. El volumen de audio es un número
 entre `0` y `1`. No se aceptan rutas de imagen o audio ni filtros FFmpeg.
@@ -254,3 +255,10 @@ transiciones internas; no hay aviso al inicio ni al terminar el descanso del
 
 Consulta [architecture.md](./architecture.md) para los detalles de componentes,
 progreso, validación y seguridad.
+
+
+## Fuentes locales
+
+El renderizador conserva las fuentes DejaVu como opciones predeterminadas e incorpora cuatro familias variables locales: **Manrope**, **Montserrat**, **Lora** y **Roboto Mono**. Los archivos TTF se almacenan en `assets/fonts/` y FFmpeg los carga mediante `drawtext=fontfile`; el render no necesita conexión a Internet ni que estas familias estén instaladas en el sistema. Cada familia incluye su archivo `OFL.txt` con la licencia SIL Open Font License correspondiente.
+
+Las familias están disponibles en el selector web y en la API/CLI mediante `fontId`. La interfaz carga los TTF desde rutas locales controladas y muestra una muestra tipográfica de la familia seleccionada. El render FFmpeg y la previsualización web utilizan los mismos archivos de fuente, sin depender de servicios externos.

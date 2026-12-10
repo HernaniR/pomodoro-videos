@@ -54,6 +54,13 @@ const { HttpError, validateRenderRequest } = require('./validation');
 
 const JOB_ID_PATTERN = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
+const FONT_ASSET_DIR = path.resolve(__dirname, '..', 'assets', 'fonts');
+const FONT_ASSET_FILES = new Map([
+  ['/fonts/manrope/Manrope.ttf', 'manrope/Manrope.ttf'],
+  ['/fonts/montserrat/Montserrat.ttf', 'montserrat/Montserrat.ttf'],
+  ['/fonts/lora/Lora.ttf', 'lora/Lora.ttf'],
+  ['/fonts/roboto-mono/RobotoMono.ttf', 'roboto-mono/RobotoMono.ttf'],
+]);
 const STATIC_CONTENT_TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'],
   ['.css', 'text/css; charset=utf-8'],
@@ -142,6 +149,45 @@ async function sendStaticFile(request, response, pathname, logger) {
     response.destroy();
   });
   stream.pipe(response);
+}
+
+async function sendBundledFont(request, response, pathname) {
+  const relativePath = FONT_ASSET_FILES.get(pathname);
+  if (!relativePath) throw new HttpError(404, 'Font not found');
+
+  let directoryRealPath;
+  let fileRealPath;
+  try {
+    [directoryRealPath, fileRealPath] = await Promise.all([
+      realpath(FONT_ASSET_DIR),
+      realpath(path.resolve(FONT_ASSET_DIR, relativePath)),
+    ]);
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
+      throw new HttpError(404, 'Font not found');
+    }
+    throw error;
+  }
+  if (!isWithinDirectory(directoryRealPath, fileRealPath)) {
+    throw new HttpError(404, 'Font not found');
+  }
+
+  const fileStat = await stat(fileRealPath);
+  if (!fileStat.isFile()) throw new HttpError(404, 'Font not found');
+
+  response.writeHead(200, {
+    'Content-Type': 'font/ttf',
+    'Content-Length': fileStat.size,
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  if (request.method === 'HEAD') {
+    response.end();
+    return;
+  }
+  createReadStream(fileRealPath).on('error', (error) => {
+    response.destroy(error);
+  }).pipe(response);
 }
 
 async function readJsonBody(request, maximumBytes) {
@@ -306,6 +352,12 @@ function createHttpServer({ config, jobs, logger, customBackgrounds = null }) {
 
       const requestUrl = new URL(request.url, expectedOrigin);
       const pathname = requestUrl.pathname;
+
+      if ((request.method === 'GET' || request.method === 'HEAD')
+        && FONT_ASSET_FILES.has(pathname)) {
+        await sendBundledFont(request, response, pathname);
+        return;
+      }
 
       if (pathname === '/api/config' && request.method === 'GET') {
         sendJson(response, 200, {

@@ -25,6 +25,7 @@ const colorOptions = document.querySelector('#color-options');
 const animationLevelSelect = document.querySelector('#animation-level');
 const visualStyleOptions = document.querySelector('#visual-style-options');
 const fontSelect = document.querySelector('#font-id');
+const fontPreview = document.querySelector('#font-preview');
 const timerPositionSelect = document.querySelector('#timer-position');
 const timerPositionField = document.querySelector('#timer-position-field');
 const timerSizeInput = document.querySelector('#timer-size');
@@ -274,6 +275,25 @@ function renderVisualStyles(styles, defaultVisualStyleId) {
   }
 }
 
+const FONT_PREVIEW_FAMILIES = Object.freeze({
+  sans: '"DejaVu Sans", sans-serif',
+  serif: '"DejaVu Serif", serif',
+  mono: '"DejaVu Sans Mono", monospace',
+  manrope: '"Manrope", sans-serif',
+  montserrat: '"Montserrat", sans-serif',
+  lora: '"Lora", serif',
+  'roboto-mono': '"Roboto Mono", monospace',
+});
+
+function updateFontPreview() {
+  const fontId = fontSelect.value;
+  const family = FONT_PREVIEW_FAMILIES[fontId];
+  if (!family) return;
+  fontPreview.style.fontFamily = family;
+  fontPreview.dataset.fontId = fontId;
+  fontPreview.textContent = `25:00 · WORK — ${fontSelect.selectedOptions[0]?.textContent ?? ''}`;
+}
+
 function renderSelectOptions(select, options, defaultId, errorMessage) {
   if (!Array.isArray(options) || options.length === 0) {
     throw new Error(errorMessage);
@@ -475,6 +495,7 @@ async function loadConfig() {
       config.defaultFontId,
       'El catálogo de tipografías recibido no tiene el formato esperado.',
     );
+    updateFontPreview();
     renderSelectOptions(
       timerPositionSelect,
       config.timerPositions,
@@ -577,6 +598,7 @@ backgroundUploadButton.addEventListener('click', async () => {
     backgroundUploadButton.disabled = false;
   }
 });
+fontSelect.addEventListener('change', updateFontPreview);
 visualStyleOptions.addEventListener('change', () => {
   updateAppearanceOptions();
   updateVisualControls();

@@ -12,6 +12,7 @@ const {
   isAnimationLevelId,
 } = require('./animations');
 const { DEFAULT_API_CYCLE_COUNT } = require('./cycles');
+const path = require('node:path');
 const {
   DEFAULT_BREAK_LABEL,
   DEFAULT_FOCUS_RING_COLORS,
@@ -30,6 +31,13 @@ const {
 const AUDIO_FADE_SECONDS = 5;
 const PROGRESS_RING_SUPERSAMPLE = 2;
 const MAX_PROGRESS_RING_SOURCE_SIZE = 1024;
+
+function getFontOption(font) {
+  if (!font.file) return `font='${font.family}'`;
+  const fontPath = path.resolve(__dirname, '..', '..', font.file);
+  const escapedPath = fontPath.replaceAll('\\', '\\\\').replaceAll(':', '\\:').replaceAll("'", "\\'").replaceAll(',', '\\,').replaceAll('[', '\\[').replaceAll(']', '\\]');
+  return `fontfile='${escapedPath}'`;
+}
 
 function formatColor(color) {
   return `0x${color.slice(1)}`;
@@ -68,7 +76,7 @@ function buildBackgroundFilters({ imageBackground, animationLevel, width, height
 
 function estimateTextWidth(text, fontId, fontSize) {
   const widthUnits = [...text].reduce((total, character) => {
-    if (fontId === 'mono') return total + 0.602;
+    if (fontId === 'mono' || fontId === 'roboto-mono') return total + 0.602;
     if (character === ' ') return total + 0.35;
     if (character === '_') return total + 0.62;
     if (character === '-') return total + 0.4;
@@ -187,7 +195,7 @@ function getDrawtextParts({
   const timerFontSize = Math.round(height * visualStyle.timerSizeRatio * timerSize / 100);
   const phaseLabel = phase === 'work' ? workLabel : breakLabel;
   const timer = buildTimerText(timerSeconds);
-  const fontOption = `font='${font.family}'`;
+  const fontOption = getFontOption(font);
   const softLabelBorder = Math.max(4, Math.round(height * 0.025));
   const softTimerBorder = Math.max(5, Math.round(height * 0.03));
   const editorialLabelBorder = Math.max(1, Math.round(height * 0.002));
@@ -327,16 +335,16 @@ function buildHorizonPhaseGraph(inputLabel, outputName, options, transitionFilte
 
   if (showPhaseLabels) {
     filters.push(
-      `drawtext=font='${font.family}':text='${phaseLabel}':fontcolor=${phaseColors.ink}:fontsize=${metadataFontSize}:x=w*0.16:y=h*0.09`,
+      `drawtext=${getFontOption(font)}:text='${phaseLabel}':fontcolor=${phaseColors.ink}:fontsize=${metadataFontSize}:x=w*0.16:y=h*0.09`,
     );
   }
   filters.push(
-    `drawtext=font='${getFont('mono').family}':text='POMODORO STUDIO':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=(w-text_w)/2:y=h*0.09`,
-    `drawtext=font='${getFont('mono').family}':text='FOCUS SESSION':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=w*0.75:y=h*0.09`,
-    `drawtext=font='${font.family}':text='${timerText}':fontcolor=${phaseColors.ink}:fontsize=${timerFontSize}:x=(w-text_w)/2:y=h*0.16`,
+    `drawtext=${getFontOption(getFont('mono'))}:text='POMODORO STUDIO':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=(w-text_w)/2:y=h*0.09`,
+    `drawtext=${getFontOption(getFont('mono'))}:text='FOCUS SESSION':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=w*0.75:y=h*0.09`,
+    `drawtext=${getFontOption(font)}:text='${timerText}':fontcolor=${phaseColors.ink}:fontsize=${timerFontSize}:x=(w-text_w)/2:y=h*0.16`,
     `drawbox=x=${progressX}:y=${progressY}:w=${progressWidth}:h=${progressHeight}:color=${phaseColors.track}@0.14:t=fill`,
     `drawbox=x=${progressX}:y=${progressY}:w='${progressWidth}*(1-t/${durationSeconds})':h=${progressHeight}:color=${phaseColors.accent}:t=fill`,
-    `drawtext=font='${font.family}':text='${phaseColors.subtitle}':fontcolor=${phaseColors.muted}:fontsize=${subtitleFontSize}:x=(w-text_w)/2:y=h*0.48`,
+    `drawtext=${getFontOption(font)}:text='${phaseColors.subtitle}':fontcolor=${phaseColors.muted}:fontsize=${subtitleFontSize}:x=(w-text_w)/2:y=h*0.48`,
   );
 
   return [
@@ -389,7 +397,10 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
     breakLabel = DEFAULT_BREAK_LABEL,
   } = options;
   const font = getFont(fontId);
-  const focusRingColors = options.focusRingColors ?? DEFAULT_FOCUS_RING_COLORS;
+  const focusRingColors = {
+    ...DEFAULT_FOCUS_RING_COLORS,
+    ...(options.focusRingColors ?? {}),
+  };
   const focusRingDiscTransparent = options.focusRingDiscTransparent
     ?? DEFAULT_FOCUS_RING_DISC_TRANSPARENT;
   const discColor = colorToRgb(focusRingColors.disc);
@@ -499,15 +510,15 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
 
   if (showPhaseLabels) {
     textFilters.push(
-      `drawtext=font='${font.family}':text='${phaseLabel}':fontcolor=${formatColor(focusRingColors.phaseLabel)}:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${ringX + ringSize / 2}-text_w/2:y=${ringY + ringSize * 0.62}`,
+      `drawtext=${getFontOption(font)}:text='${phaseLabel}':fontcolor=${formatColor(focusRingColors.phaseLabel)}:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${ringX + ringSize / 2}-text_w/2:y=${ringY + ringSize * 0.62}`,
     );
   }
   textFilters.push(
-    `drawtext=font='${font.family}':text='${timerText}':fontcolor=${formatColor(focusRingColors.timer)}:fontsize=${timerFontSize}:x=${ringX + ringSize / 2}-text_w/2:y=${timerY}`,
-    `drawtext=font='${font.family}':text='P O M O D O R O':fontcolor=${formatColor(focusRingColors.progress)}:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${durationTextX}:y=${Math.round(height * 0.31)}`,
-    `drawtext=font='${font.family}':text='${durationText}':fontcolor=${formatColor(focusRingColors.timer)}:fontsize=${durationTextFontSize}:x=${durationTextX}:y=${Math.round(height * 0.405)}`,
-    `drawtext=font='${font.family}':text='${workInfoText}':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${infoTextFontSize}:x=${infoTextStartX}:y=${infoTextY}`,
-    `drawtext=font='${font.family}':text='${breakInfoText}':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${infoTextFontSize}:x=${infoTextStartX + workInfoTextWidth + infoTextGap}:y=${infoTextY}`,
+    `drawtext=${getFontOption(font)}:text='${timerText}':fontcolor=${formatColor(focusRingColors.timer)}:fontsize=${timerFontSize}:x=${ringX + ringSize / 2}-text_w/2:y=${timerY}`,
+    `drawtext=${getFontOption(font)}:text='P O M O D O R O':fontcolor=${formatColor(focusRingColors.progress)}:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${durationTextX}:y=${Math.round(height * 0.31)}`,
+    `drawtext=${getFontOption(font)}:text='${durationText}':fontcolor=${formatColor(focusRingColors.timer)}:fontsize=${durationTextFontSize}:x=${durationTextX}:y=${Math.round(height * 0.405)}`,
+    `drawtext=${getFontOption(font)}:text='${workInfoText}':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${infoTextFontSize}:x=${infoTextStartX}:y=${infoTextY}`,
+    `drawtext=${getFontOption(font)}:text='${breakInfoText}':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${infoTextFontSize}:x=${infoTextStartX + workInfoTextWidth + infoTextGap}:y=${infoTextY}`,
   );
 
   return [
