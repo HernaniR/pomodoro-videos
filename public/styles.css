@@ -580,8 +580,9 @@ fieldset {
 .typography-preset-card input:focus-visible + .typography-preset-card-content { outline: 3px solid rgba(47, 109, 84, 0.35); outline-offset: 2px; }
 .typography-preset-card-content strong { color: #37433c; font-size: 11px; }
 .typography-preset-sample { color: var(--green-dark); font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.typography-preset-sample-modern, .typography-preset-sample-technical { font-family: "Roboto Mono", monospace; }
+.typography-preset-sample-modern { font-family: "Manrope", sans-serif; }
 .typography-preset-sample-elegant, .typography-preset-sample-cozy { font-family: "Lora", Georgia, serif; }
+.typography-preset-sample-technical { font-family: "Roboto Mono", monospace; }
 .typography-preset-card-content small { min-height: 28px; color: var(--muted); font-size: 9px; line-height: 1.4; }
 @media (max-width: 520px) { .typography-preset-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
