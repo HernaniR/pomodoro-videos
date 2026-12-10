@@ -196,8 +196,8 @@ permanecen estáticos, pero conservan el fundido. Si no se envía
   del catálogo predefinido o de fondos guardados, además de `animationLevelId`
   y otras opciones visuales,
   `audioTrackId`, `audioVolume`, `phaseChimesEnabled`, `phaseChimeVolume`,
-  `visualPresetId`, `typographyPresetId`, `primaryFontId`, `secondaryFontId` y
-  `cycleCount` (entero de 1 a 12). El preset tipográfico se aplica después del
+  `visualPresetId`, `typographyPresetId`, `primaryFontId`, `secondaryFontId`,
+  `fontWeightId` (`regular`, `medium` o `bold`) y `cycleCount` (entero de 1 a 12). El preset tipográfico se aplica después del
   visual; las fuentes explícitas prevalecen sobre ambos.
   Omitir las nuevas opciones mantiene los valores predeterminados y la
   compatibilidad con clientes CLI anteriores; `cycleCount` omitido equivale a
