@@ -1285,6 +1285,7 @@ progress::-moz-progress-bar {
 }
 
 
+@media (min-width: 700px) { .typography-customization { grid-template-columns: repeat(3, minmax(0, 1fr)); } .font-preview { grid-column: 1 / -1; } }
 .font-preview { display: grid; gap: 3px; min-height: 64px; margin-top: 9px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 9px; color: var(--green-dark); background: #f7f8f3; line-height: 1.4; }
 .font-preview strong { font-size: 25px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .font-preview span { font-size: 11px; font-weight: 650; letter-spacing: .08em; }
