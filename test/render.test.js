@@ -334,11 +334,14 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
 });
 
 test('bundled font catalog resolves local files for FFmpeg without changing legacy defaults', async () => {
+  const config = await loadConfig();
   const fontIds = ['manrope', 'montserrat', 'lora', 'roboto-mono'];
   for (const id of fontIds) {
     const font = getFont(id);
     assert.ok(font?.file, `${id} should declare a bundled font file`);
     await access(path.resolve(__dirname, '..', font.file));
+    await access(path.resolve(__dirname, '..', 'assets/fonts', id, 'OFL.txt'));
+    assert.equal(validateRenderRequest({ fontId: id }, config).fontId, id);
     const graph = buildFilterGraph({
       ...createTestConfig(os.tmpdir()).render,
       fontId: id,
