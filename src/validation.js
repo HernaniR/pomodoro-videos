@@ -21,6 +21,8 @@ const {
   DEFAULT_FOCUS_RING_COLORS,
   DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
   DEFAULT_FONT_ID,
+  DEFAULT_FONT_WEIGHT_ID,
+  isFontWeightId,
   DEFAULT_SHOW_PHASE_LABELS,
   DEFAULT_TIMER_POSITION,
   DEFAULT_TIMER_SIZE,
@@ -56,6 +58,7 @@ function validateRenderRequest(value, config, customBackgrounds = null) {
     'breakSeconds',
     'visualPresetId',
     'typographyPresetId',
+    'fontWeightId',
     'primaryFontId',
     'secondaryFontId',
     'cycleCount',
@@ -249,6 +252,14 @@ function validateRenderRequest(value, config, customBackgrounds = null) {
   render.primaryFontId = primaryFontId;
   render.secondaryFontId = secondaryFontId;
   render.fontId = primaryFontId;
+
+  const fontWeightId = Object.hasOwn(value, 'fontWeightId')
+    ? value.fontWeightId
+    : DEFAULT_FONT_WEIGHT_ID;
+  if (!isFontWeightId(fontWeightId)) {
+    throw new HttpError(400, 'Invalid fontWeightId; expected regular, medium, or bold');
+  }
+  render.fontWeightId = fontWeightId;
 
   const showPhaseLabels = Object.hasOwn(value, 'showPhaseLabels')
     ? value.showPhaseLabels
