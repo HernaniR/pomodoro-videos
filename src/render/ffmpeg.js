@@ -678,6 +678,7 @@ function buildFilterGraph(render, customBackgrounds = null) {
     fontId: render.fontId,
     primaryFontId: render.primaryFontId ?? render.fontId,
     secondaryFontId: render.secondaryFontId ?? render.fontId,
+    fontWeightId: render.fontWeightId ?? DEFAULT_FONT_WEIGHT_ID,
     showPhaseLabels: render.showPhaseLabels,
     workLabel: render.workLabel,
     breakLabel: render.breakLabel,
