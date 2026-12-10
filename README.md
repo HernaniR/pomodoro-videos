@@ -10,7 +10,7 @@ Antes del render completo se puede generar y reproducir un clip visual breve
 para comprobar el fondo, la composición y las animaciones.
 Los avisos sintéticos diferenciados entre fases son opcionales, con volumen
 independiente de la pista ambiental, y vienen desactivados.
-La apariencia del fondo y la composición del contador se eligen por separado.
+La apariencia del fondo y la composición del contador se eligen por separado. La interfaz incluye cinco presets visuales completos, además del modo Personalizado.
 Hay cinco composiciones: Clásico, Tarjeta suave, Editorial, Anillo de enfoque
 y Horizonte. El contador, la tipografía, las etiquetas de fase y el nivel de
 animación se pueden personalizar.
@@ -121,7 +121,7 @@ Los niveles de animación son `none`, `subtle` y `dynamic`; `none` es el
 predeterminado para conservar el comportamiento actual. Las composiciones son
 `classic`, `soft-card`, `editorial`, `focus-ring` y `horizon`; las fuentes son
 `sans`, `serif`, `mono`, `manrope`, `montserrat`, `lora` y `roboto-mono`;
-las posiciones son `center`, `top` y `bottom`.
+las posiciones son `center`, `top` y `bottom`. Los presets visuales son `custom`, `zen-minimal`, `cozy-studio`, `dark-premium`, `japanese-zen` y `deep-focus`; `visualPresetId` es opcional y conserva el modo personalizado cuando se omite.
 `timerSize` es un porcentaje entre 70 y 150. Las etiquetas admiten de 1 a 16 letras,
 números, espacios, guiones o guiones bajos. El volumen de audio es un número
 entre `0` y `1`. No se aceptan rutas de imagen o audio ni filtros FFmpeg.
@@ -171,7 +171,7 @@ permanecen estáticos, pero conservan el fundido. Si no se envía
 ## API local
 
 - `GET /api/config`: opciones públicas predeterminadas y catálogos de fondos,
-  audio, niveles de animación, estilos, fuentes y posiciones.
+  audio, niveles de animación, estilos, presets, fuentes y posiciones.
 - `POST /api/previews`: genera un clip de 8 segundos a baja resolución con las
   opciones visuales del formulario. Muestra 4 segundos de trabajo y 4 de
   descanso con una cuenta atrás acelerada; usa la pista ambiental y los avisos
@@ -191,8 +191,10 @@ permanecen estáticos, pero conservan el fundido. Si no se envía
   Acepta un JSON opcional con las duraciones, colores y un `backgroundId`
   del catálogo predefinido o de fondos guardados, además de `animationLevelId`
   y otras opciones visuales,
-  `audioTrackId`, `audioVolume`, `phaseChimesEnabled`, `phaseChimeVolume` y
-  `cycleCount` (entero de 1 a 12).
+  `audioTrackId`, `audioVolume`, `phaseChimesEnabled`, `phaseChimeVolume`,
+  `visualPresetId` y `cycleCount` (entero de 1 a 12). Los presets aplican
+  valores visuales iniciales; cualquier opción visual enviada explícitamente
+  prevalece sobre la configuración del preset.
   Omitir las nuevas opciones mantiene los valores predeterminados y la
   compatibilidad con clientes CLI anteriores; `cycleCount` omitido equivale a
   un ciclo.
