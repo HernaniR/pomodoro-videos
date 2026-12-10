@@ -357,6 +357,11 @@ test('visual presets provide closed combinations and allow explicit overrides', 
   assert.equal(deepFocus.visualStyleId, 'focus-ring');
   assert.equal(deepFocus.fontId, 'roboto-mono');
   assert.equal(deepFocus.focusRingColors.disc, '#1C3049');
+  const changedLayout = validateRenderRequest({
+    visualPresetId: 'deep-focus',
+    visualStyleId: 'classic',
+  }, config);
+  assert.equal(changedLayout.visualStyleId, 'classic');
   assert.throws(() => validateRenderRequest({ visualPresetId: 'unknown-preset' }, config),
     (error) => error instanceof HttpError && error.statusCode === 400);
 });
