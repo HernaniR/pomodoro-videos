@@ -261,4 +261,4 @@ progreso, validación y seguridad.
 
 El renderizador conserva las fuentes DejaVu como opciones predeterminadas e incorpora cuatro familias variables locales: **Manrope**, **Montserrat**, **Lora** y **Roboto Mono**. Los archivos TTF se almacenan en `assets/fonts/` y FFmpeg los carga mediante `drawtext=fontfile`; el render no necesita conexión a Internet ni que estas familias estén instaladas en el sistema. Cada familia incluye su archivo `OFL.txt` con la licencia SIL Open Font License correspondiente.
 
-Las nuevas familias están disponibles en el catálogo interno y en la API/CLI mediante `fontId`. La interfaz y las previsualizaciones de navegador se actualizarán en una fase posterior.
+Las familias están disponibles en el selector web y en la API/CLI mediante `fontId`. La interfaz carga los TTF desde rutas locales controladas y muestra una muestra tipográfica de la familia seleccionada. El render FFmpeg y la previsualización web utilizan los mismos archivos de fuente, sin depender de servicios externos.
