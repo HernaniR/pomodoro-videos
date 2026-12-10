@@ -38,12 +38,22 @@ function listVisualPresets() {
 }
 
 const DEFAULT_TYPOGRAPHY_PRESET_ID = 'custom';
+const DEFAULT_FONT_WEIGHT_ID = 'regular';
+const FONT_WEIGHTS = Object.freeze([
+  { id: 'regular', label: 'Regular', borderRatio: 0 },
+  { id: 'medium', label: 'Medium', borderRatio: 0.018 },
+  { id: 'bold', label: 'Bold', borderRatio: 0.04 },
+]);
+const FONT_WEIGHT_BY_ID = new Map(FONT_WEIGHTS.map((weight) => [weight.id, weight]));
+function isFontWeightId(id) { return typeof id === 'string' && FONT_WEIGHT_BY_ID.has(id); }
+function getFontWeight(id) { return FONT_WEIGHT_BY_ID.get(id); }
+function listFontWeights() { return FONT_WEIGHTS.map(({ id, label }) => ({ id, label })); }
 const TYPOGRAPHY_PRESETS = Object.freeze([
   { id: 'custom', label: 'Personalizado', description: 'Elige libremente las dos familias tipográficas.', options: {} },
-  { id: 'modern', label: 'Modern', description: 'Manrope para el contador y Roboto Mono para las etiquetas.', options: { primaryFontId: 'manrope', secondaryFontId: 'roboto-mono' } },
-  { id: 'elegant', label: 'Elegant', description: 'Lora para el contador y Montserrat para las etiquetas.', options: { primaryFontId: 'lora', secondaryFontId: 'montserrat' } },
-  { id: 'cozy', label: 'Cozy', description: 'Lora para el contador y Manrope para las etiquetas.', options: { primaryFontId: 'lora', secondaryFontId: 'manrope' } },
-  { id: 'technical', label: 'Technical', description: 'Roboto Mono para el contador y Manrope para las etiquetas.', options: { primaryFontId: 'roboto-mono', secondaryFontId: 'manrope' } },
+  { id: 'modern', label: 'Modern', description: 'Manrope para el contador y Roboto Mono para las etiquetas.', options: { primaryFontId: 'manrope', secondaryFontId: 'roboto-mono', fontWeightId: 'medium' } },
+  { id: 'elegant', label: 'Elegant', description: 'Lora para el contador y Montserrat para las etiquetas.', options: { primaryFontId: 'lora', secondaryFontId: 'montserrat', fontWeightId: 'regular' } },
+  { id: 'cozy', label: 'Cozy', description: 'Lora para el contador y Manrope para las etiquetas.', options: { primaryFontId: 'lora', secondaryFontId: 'manrope', fontWeightId: 'medium' } },
+  { id: 'technical', label: 'Technical', description: 'Roboto Mono para el contador y Manrope para las etiquetas.', options: { primaryFontId: 'roboto-mono', secondaryFontId: 'manrope', fontWeightId: 'medium' } },
 ]);
 const TYPOGRAPHY_PRESET_BY_ID = new Map(TYPOGRAPHY_PRESETS.map((preset) => [preset.id, preset]));
 function isTypographyPresetId(id) { return typeof id === 'string' && TYPOGRAPHY_PRESET_BY_ID.has(id); }
@@ -212,6 +222,7 @@ module.exports = {
   DEFAULT_FOCUS_RING_COLORS,
   DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
   DEFAULT_FONT_ID,
+  DEFAULT_FONT_WEIGHT_ID,
   DEFAULT_SECONDARY_FONT_ID,
   DEFAULT_TYPOGRAPHY_PRESET_ID,
   DEFAULT_SHOW_PHASE_LABELS,
@@ -222,16 +233,19 @@ module.exports = {
   MAX_TIMER_SIZE,
   MIN_TIMER_SIZE,
   getFont,
+  getFontWeight,
   getTypographyPreset,
   getVisualPreset,
   getTimerPosition,
   getVisualStyle,
   isFontId,
+  isFontWeightId,
   isTypographyPresetId,
   isVisualPresetId,
   isTimerPosition,
   isVisualStyleId,
   listFonts,
+  listFontWeights,
   listTypographyPresets,
   listVisualPresets,
   listTimerPositions,
