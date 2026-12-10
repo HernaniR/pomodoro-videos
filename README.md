@@ -199,8 +199,9 @@ permanecen estáticos, pero conservan el fundido. Si no se envía
   y otras opciones visuales,
   `audioTrackId`, `audioVolume`, `phaseChimesEnabled`, `phaseChimeVolume`,
   `visualPresetId`, `typographyPresetId`, `primaryFontId`, `secondaryFontId`,
-  `fontWeightId` (`regular`, `medium` o `bold`) y `cycleCount` (entero de 1 a 12). El preset tipográfico se aplica después del
-  visual; las fuentes explícitas prevalecen sobre ambos.
+  `primaryFontWeightId` y `secondaryFontWeightId` (`regular`, `medium` o `bold`) y `cycleCount` (entero de 1 a 12). El preset tipográfico se aplica después del
+  visual; los pesos y fuentes explícitos prevalecen sobre ambos. `fontWeightId`
+  se conserva como alias heredado para aplicar un peso uniforme.
   Omitir las nuevas opciones mantiene los valores predeterminados y la
   compatibilidad con clientes CLI anteriores; `cycleCount` omitido equivale a
   un ciclo.
