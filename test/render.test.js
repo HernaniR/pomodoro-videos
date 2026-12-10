@@ -391,8 +391,8 @@ test('typography presets keep primary and secondary fonts independent', async ()
   const modernOptions = validateRenderRequest({ typographyPresetId: 'modern' }, config);
   for (const visualStyleId of ['classic', 'horizon', 'focus-ring']) {
     const graph = buildFilterGraph({ ...config.render, ...modernOptions, visualStyleId });
-    assert.match(graph, /drawtext=fontfile='[^']*Manrope\\.ttf':text=/);
-    assert.match(graph, /drawtext=fontfile='[^']*RobotoMono\\.ttf':text=/);
+    assert.match(graph, /drawtext=fontfile='[^']*Manrope\.ttf':text=/);
+    assert.match(graph, /drawtext=fontfile='[^']*RobotoMono\.ttf':text=/);
   }
   assert.throws(() => validateRenderRequest({ typographyPresetId: 'unknown' }, config),
     (error) => error instanceof HttpError && error.statusCode === 400);
