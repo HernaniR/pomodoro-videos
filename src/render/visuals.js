@@ -37,8 +37,24 @@ function listVisualPresets() {
   }));
 }
 
+const DEFAULT_TYPOGRAPHY_PRESET_ID = 'custom';
+const TYPOGRAPHY_PRESETS = Object.freeze([
+  { id: 'custom', label: 'Personalizado', description: 'Elige libremente las dos familias tipográficas.', options: {} },
+  { id: 'modern', label: 'Modern', description: 'Manrope para el contador y Roboto Mono para las etiquetas.', options: { primaryFontId: 'manrope', secondaryFontId: 'roboto-mono' } },
+  { id: 'elegant', label: 'Elegant', description: 'Lora para el contador y Montserrat para las etiquetas.', options: { primaryFontId: 'lora', secondaryFontId: 'montserrat' } },
+  { id: 'cozy', label: 'Cozy', description: 'Lora para el contador y Manrope para las etiquetas.', options: { primaryFontId: 'lora', secondaryFontId: 'manrope' } },
+  { id: 'technical', label: 'Technical', description: 'Roboto Mono para el contador y Manrope para las etiquetas.', options: { primaryFontId: 'roboto-mono', secondaryFontId: 'manrope' } },
+]);
+const TYPOGRAPHY_PRESET_BY_ID = new Map(TYPOGRAPHY_PRESETS.map((preset) => [preset.id, preset]));
+function isTypographyPresetId(id) { return typeof id === 'string' && TYPOGRAPHY_PRESET_BY_ID.has(id); }
+function getTypographyPreset(id) { return TYPOGRAPHY_PRESET_BY_ID.get(id); }
+function listTypographyPresets() {
+  return TYPOGRAPHY_PRESETS.map(({ id, label, description, options }) => ({ id, label, description, options: structuredClone(options) }));
+}
+
 const DEFAULT_VISUAL_STYLE_ID = 'classic';
 const DEFAULT_FONT_ID = 'sans';
+const DEFAULT_SECONDARY_FONT_ID = DEFAULT_FONT_ID;
 const DEFAULT_TIMER_SIZE = 100;
 const DEFAULT_TIMER_POSITION = 'center';
 const DEFAULT_SHOW_PHASE_LABELS = true;
@@ -196,6 +212,8 @@ module.exports = {
   DEFAULT_FOCUS_RING_COLORS,
   DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
   DEFAULT_FONT_ID,
+  DEFAULT_SECONDARY_FONT_ID,
+  DEFAULT_TYPOGRAPHY_PRESET_ID,
   DEFAULT_SHOW_PHASE_LABELS,
   DEFAULT_TIMER_POSITION,
   DEFAULT_TIMER_SIZE,
@@ -204,14 +222,17 @@ module.exports = {
   MAX_TIMER_SIZE,
   MIN_TIMER_SIZE,
   getFont,
+  getTypographyPreset,
   getVisualPreset,
   getTimerPosition,
   getVisualStyle,
   isFontId,
+  isTypographyPresetId,
   isVisualPresetId,
   isTimerPosition,
   isVisualStyleId,
   listFonts,
+  listTypographyPresets,
   listVisualPresets,
   listTimerPositions,
   listVisualStyles,
