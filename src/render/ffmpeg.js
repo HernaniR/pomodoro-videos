@@ -397,7 +397,10 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
     breakLabel = DEFAULT_BREAK_LABEL,
   } = options;
   const font = getFont(fontId);
-  const focusRingColors = options.focusRingColors ?? DEFAULT_FOCUS_RING_COLORS;
+  const focusRingColors = {
+    ...DEFAULT_FOCUS_RING_COLORS,
+    ...(options.focusRingColors ?? {}),
+  };
   const focusRingDiscTransparent = options.focusRingDiscTransparent
     ?? DEFAULT_FOCUS_RING_DISC_TRANSPARENT;
   const discColor = colorToRgb(focusRingColors.disc);
