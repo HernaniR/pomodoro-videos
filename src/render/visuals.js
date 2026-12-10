@@ -144,7 +144,7 @@ function listVisualStyles() {
 }
 
 function listFonts() {
-  return FONTS.filter((font) => !font.file).map(({ id, label }) => ({ id, label }));
+  return FONTS.map(({ id, label }) => ({ id, label }));
 }
 
 function listTimerPositions() {
