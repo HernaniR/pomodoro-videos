@@ -455,8 +455,12 @@ function renderTypographyPresets(presets, defaultPresetId) {
     const sample = document.createElement('span');
     sample.className = `typography-preset-sample typography-preset-sample-${preset.id}`;
     sample.textContent = '25:00';
+    const presetWeight = preset.options.fontWeightId ?? 'regular';
+    sample.style.fontWeight = presetWeight === 'bold' ? '700' : presetWeight === 'medium' ? '500' : '400';
     const description = document.createElement('small');
-    description.textContent = preset.id === 'custom' ? 'Tu combinación' : preset.description;
+    description.textContent = preset.id === 'custom'
+      ? 'Tu combinación'
+      : `${preset.description} · ${presetWeight[0].toUpperCase()}${presetWeight.slice(1)}`;
     content.append(title, sample, description);
     card.append(input, content);
     typographyPresetOptions.append(card);
