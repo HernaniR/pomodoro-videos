@@ -340,16 +340,10 @@ test('bundled font catalog resolves local files for FFmpeg without changing lega
     assert.ok(font?.file, `${id} should declare a bundled font file`);
     await access(path.resolve(__dirname, '..', font.file));
     const graph = buildFilterGraph({
-      phase: 'work',
-      durationSeconds: 4,
-      timerSeconds: 4,
-      width: 320,
-      height: 180,
-      fps: 10,
+      ...createTestConfig(os.tmpdir()).render,
       fontId: id,
       visualStyleId: 'classic',
       animationLevelId: 'none',
-      imageBackground: false,
     });
     assert.match(graph, /fontfile='/, `${id} should render through fontfile`);
     assert.ok(graph.includes(path.basename(font.file).split('[')[0]), `${id} font file should be referenced in the FFmpeg graph`);
