@@ -295,7 +295,6 @@ class RenderJobs {
         return;
       }
 
-      job.settled = true;
       await rename(job.temporaryPath, job.outputPath);
       const output = await stat(job.outputPath);
       if (!output.isFile() || output.size === 0) {
@@ -379,6 +378,7 @@ class RenderJobs {
 
   async complete(job, outputBytes = null) {
     job.settled = true;
+    job.process = null;
     job.status = 'completed';
     job.progressPercent = 100;
     job.elapsedSeconds = job.totalSeconds;
@@ -388,7 +388,7 @@ class RenderJobs {
     this.logger.log('info', 'render_completed', {
       jobId: job.id,
       ...(outputBytes === null ? {} : { outputBytes }),
-      thumbnailReady: !job.thumbnailError,
+      thumbnailReady: !job.preview && !job.thumbnailError,
       ...(job.thumbnailError ? { thumbnailError: job.thumbnailError } : {}),
     });
     if (this.activeJobId === job.id) {
