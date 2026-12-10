@@ -83,7 +83,15 @@ function validateRenderRequest(value, config, customBackgrounds = null) {
   if (!isVisualPresetId(visualPresetId)) {
     throw new HttpError(400, 'Invalid visualPresetId; expected a supported visual preset ID');
   }
-  value = { ...getVisualPreset(visualPresetId).options, ...value };
+  const explicitOptions = value;
+  value = { ...getVisualPreset(visualPresetId).options, ...explicitOptions };
+  if (Object.hasOwn(explicitOptions, 'visualStyleId')
+    && explicitOptions.visualStyleId !== 'focus-ring') {
+    if (!Object.hasOwn(explicitOptions, 'focusRingColors')) delete value.focusRingColors;
+    if (!Object.hasOwn(explicitOptions, 'focusRingDiscTransparent')) {
+      delete value.focusRingDiscTransparent;
+    }
+  }
 
   const render = { ...config.render };
   render.visualPresetId = visualPresetId;
