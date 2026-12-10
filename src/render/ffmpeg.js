@@ -477,7 +477,7 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
   const workInfoText = `${workDurationText}${workSeconds % 60 === 0 ? ' min' : ''} focus`;
   const breakInfoText = `${breakDurationText}${breakSeconds % 60 === 0 ? ' min' : ''} break`;
   const infoTextGap = Math.round(width * 0.045);
-  const infoTextLeft = Math.round(width * 0.515);
+  const infoTextLeft = durationTextX;
   const infoTextRight = width - Math.round(width * 0.035);
   const infoTextAvailableWidth = infoTextRight - infoTextLeft;
   const infoTextFontSize = Math.max(1, Math.min(
@@ -493,8 +493,7 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
   const workInfoTextWidth = estimateTextWidth(workInfoText, fontId, infoTextFontSize);
   const breakInfoTextWidth = estimateTextWidth(breakInfoText, fontId, infoTextFontSize);
   const infoTextGroupWidth = workInfoTextWidth + infoTextGap + breakInfoTextWidth;
-  const infoTextStartX = infoTextLeft
-    + Math.floor((infoTextAvailableWidth - infoTextGroupWidth) / 2);
+  const infoTextStartX = infoTextLeft;
   const infoTextY = Math.round(height * 0.61);
   const textFilters = [];
 
