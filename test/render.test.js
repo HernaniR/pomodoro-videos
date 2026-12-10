@@ -42,6 +42,7 @@ const {
 } = require('../src/render/audio');
 const {
   DEFAULT_BREAK_LABEL,
+  getFont,
   DEFAULT_FOCUS_RING_COLORS,
   DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
   DEFAULT_FONT_ID,
@@ -330,6 +331,32 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
     () => validateRenderRequest({ workSeconds: 0 }, config),
     (error) => error instanceof HttpError && error.statusCode === 400,
   );
+});
+
+test('bundled font catalog resolves local files for FFmpeg without changing legacy defaults', async () => {
+  const fontIds = ['manrope', 'montserrat', 'lora', 'roboto-mono'];
+  for (const id of fontIds) {
+    const font = getFont(id);
+    assert.ok(font?.file, `${id} should declare a bundled font file`);
+    await access(path.resolve(__dirname, '..', font.file));
+    const graph = buildFilterGraph({
+      phase: 'work',
+      durationSeconds: 4,
+      timerSeconds: 4,
+      width: 320,
+      height: 180,
+      fps: 10,
+      fontId: id,
+      visualStyleId: 'classic',
+      animationLevelId: 'none',
+      imageBackground: false,
+    });
+    assert.match(graph, /fontfile='/, `${id} should render through fontfile`);
+    assert.match(graph, new RegExp(font.file.replaceAll('[', '\\[').replaceAll(']', '\\]')));
+  }
+  assert.equal(getFont('sans').family, 'DejaVu Sans');
+  assert.equal(getFont('serif').family, 'DejaVu Serif');
+  assert.equal(getFont('mono').family, 'DejaVu Sans Mono');
 });
 
 test('timer expression uses FFmpeg frame timestamps and counts down by whole seconds', () => {
