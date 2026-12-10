@@ -376,6 +376,10 @@ test('visual presets provide closed combinations and allow explicit overrides', 
 test('typography presets keep primary and secondary fonts independent', async () => {
   const config = await loadConfig();
   assert.deepEqual(listTypographyPresets().map(({ id }) => id), ['custom', 'modern', 'elegant', 'cozy', 'technical']);
+  const expectedWeights = { modern: 'medium', elegant: 'regular', cozy: 'medium', technical: 'medium' };
+  for (const [id, weight] of Object.entries(expectedWeights)) {
+    assert.equal(listTypographyPresets().find((preset) => preset.id === id).options.fontWeightId, weight);
+  }
   const expected = { modern: ['manrope', 'roboto-mono'], elegant: ['lora', 'montserrat'], cozy: ['lora', 'manrope'], technical: ['roboto-mono', 'manrope'] };
   for (const [id, [primaryFontId, secondaryFontId]] of Object.entries(expected)) {
     const result = validateRenderRequest({ typographyPresetId: id }, config);
@@ -385,6 +389,10 @@ test('typography presets keep primary and secondary fonts independent', async ()
   const layered = validateRenderRequest({ visualPresetId: 'cozy-studio', typographyPresetId: 'modern', secondaryFontId: 'lora' }, config);
   assert.equal(layered.primaryFontId, 'manrope');
   assert.equal(layered.secondaryFontId, 'lora');
+  const visualWeight = validateRenderRequest({ visualPresetId: 'cozy-studio' }, config);
+  assert.equal(visualWeight.fontWeightId, 'medium');
+  const typographyOverridesVisualWeight = validateRenderRequest({ visualPresetId: 'cozy-studio', typographyPresetId: 'elegant' }, config);
+  assert.equal(typographyOverridesVisualWeight.fontWeightId, 'regular');
   const legacy = validateRenderRequest({ fontId: 'montserrat' }, config);
   assert.equal(legacy.primaryFontId, 'montserrat');
   assert.equal(legacy.secondaryFontId, 'montserrat');
