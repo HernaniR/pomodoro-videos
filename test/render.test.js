@@ -435,7 +435,14 @@ test('typography presets keep primary and secondary fonts independent', async ()
   assert.equal(manualWeightOverrides.secondaryFontWeightId, 'bold');
   const splitGraph = buildFilterGraph({ ...config.render, ...splitWeights, visualStyleId: 'classic' });
   const labelFilter = splitGraph.match(/drawtext=[^,;]*text='WORK'[^,;]*/)?.[0] ?? '';
-  const timerFilter = splitGraph.match(/drawtext=[^;]*text='%\{eif[^;]*?:x=/)?.[0] ?? '';
+  const timerTextIndex = splitGraph.indexOf(`text='${buildTimerText(1500)}'`);
+  assert.notEqual(timerTextIndex, -1, 'timer drawtext should exist');
+  const timerFilterStart = splitGraph.lastIndexOf('drawtext=', timerTextIndex);
+  const timerFilterEnd = splitGraph.indexOf(',drawtext=', timerTextIndex);
+  const timerFilter = splitGraph.slice(
+    timerFilterStart,
+    timerFilterEnd === -1 ? undefined : timerFilterEnd,
+  );
   assert.doesNotMatch(labelFilter, /borderw=[1-9]/);
   assert.match(timerFilter, /borderw=[1-9]/);
   const legacyWeight = validateRenderRequest({ fontWeightId: 'bold' }, config);
