@@ -185,7 +185,8 @@ function getDrawtextParts({
   fontId = DEFAULT_FONT_ID,
   primaryFontId = fontId,
   secondaryFontId = fontId ?? DEFAULT_SECONDARY_FONT_ID,
-  fontWeightId = DEFAULT_FONT_WEIGHT_ID,
+  primaryFontWeightId = DEFAULT_FONT_WEIGHT_ID,
+  secondaryFontWeightId = DEFAULT_FONT_WEIGHT_ID,
   showPhaseLabels = DEFAULT_SHOW_PHASE_LABELS,
   workLabel = DEFAULT_WORK_LABEL,
   breakLabel = DEFAULT_BREAK_LABEL,
@@ -194,18 +195,19 @@ function getDrawtextParts({
   const animationLevel = getAnimationLevel(animationLevelId);
   const primaryFont = getFont(primaryFontId);
   const secondaryFont = getFont(secondaryFontId);
-  const fontWeight = getFontWeight(fontWeightId);
+  const primaryFontWeight = getFontWeight(primaryFontWeightId);
+  const secondaryFontWeight = getFontWeight(secondaryFontWeightId);
   const position = getTimerPosition(timerPosition);
-  if (!visualStyle || !animationLevel || !primaryFont || !secondaryFont || !fontWeight || !position) {
+  if (!visualStyle || !animationLevel || !primaryFont || !secondaryFont || !primaryFontWeight || !secondaryFontWeight || !position) {
     throw new Error('Unsupported visual render option');
   }
 
   const labelSize = Math.round(height * visualStyle.labelSizeRatio);
   const timerFontSize = Math.round(height * visualStyle.timerSizeRatio * timerSize / 100);
-  const labelWeightBorder = fontWeight.borderRatio === 0 ? 0
-    : Math.max(1, Math.round(labelSize * fontWeight.borderRatio));
-  const timerWeightBorder = fontWeight.borderRatio === 0 ? 0
-    : Math.max(1, Math.round(timerFontSize * fontWeight.borderRatio));
+  const labelWeightBorder = secondaryFontWeight.borderRatio === 0 ? 0
+    : Math.max(1, Math.round(labelSize * secondaryFontWeight.borderRatio));
+  const timerWeightBorder = primaryFontWeight.borderRatio === 0 ? 0
+    : Math.max(1, Math.round(timerFontSize * primaryFontWeight.borderRatio));
   const phaseLabel = phase === 'work' ? workLabel : breakLabel;
   const timer = buildTimerText(timerSeconds);
   const primaryFontOption = getFontOption(primaryFont);
@@ -334,7 +336,8 @@ function buildHorizonPhaseGraph(inputLabel, outputName, options, transitionFilte
     fontId = DEFAULT_FONT_ID,
     primaryFontId = fontId,
     secondaryFontId = fontId ?? DEFAULT_SECONDARY_FONT_ID,
-    fontWeightId = DEFAULT_FONT_WEIGHT_ID,
+    primaryFontWeightId = DEFAULT_FONT_WEIGHT_ID,
+    secondaryFontWeightId = DEFAULT_FONT_WEIGHT_ID,
     timerSize = DEFAULT_TIMER_SIZE,
     showPhaseLabels = DEFAULT_SHOW_PHASE_LABELS,
     workLabel = DEFAULT_WORK_LABEL,
@@ -343,14 +346,15 @@ function buildHorizonPhaseGraph(inputLabel, outputName, options, transitionFilte
   const visualStyle = getVisualStyle(options.visualStyleId ?? DEFAULT_VISUAL_STYLE_ID);
   const primaryFont = getFont(primaryFontId);
   const secondaryFont = getFont(secondaryFontId);
-  const fontWeight = getFontWeight(fontWeightId);
+  const primaryFontWeight = getFontWeight(primaryFontWeightId);
+  const secondaryFontWeight = getFontWeight(secondaryFontWeightId);
   const phaseColors = visualStyle.phaseColors[phase];
   const phaseLabel = phase === 'work' ? workLabel : breakLabel;
   const timerFontSize = Math.round(height * visualStyle.timerSizeRatio * timerSize / 100);
   const metadataFontSize = Math.max(1, Math.round(height * 0.017));
-  const weightEffect = (fontSize, color) => {
-    const borderWidth = fontWeight.borderRatio === 0 ? 0
-      : Math.max(1, Math.round(fontSize * fontWeight.borderRatio));
+  const weightEffect = (fontSize, color, weight) => {
+    const borderWidth = weight.borderRatio === 0 ? 0
+      : Math.max(1, Math.round(fontSize * weight.borderRatio));
     return borderWidth > 0 ? `:borderw=${borderWidth}:bordercolor=${color}` : '';
   };
   const subtitleFontSize = Math.max(1, Math.round(height * 0.02));
@@ -363,16 +367,16 @@ function buildHorizonPhaseGraph(inputLabel, outputName, options, transitionFilte
 
   if (showPhaseLabels) {
     filters.push(
-      `drawtext=${getFontOption(secondaryFont)}:text='${phaseLabel}':fontcolor=${phaseColors.ink}:fontsize=${metadataFontSize}:x=w*0.16:y=h*0.09${weightEffect(metadataFontSize, phaseColors.ink)}`,
+      `drawtext=${getFontOption(secondaryFont)}:text='${phaseLabel}':fontcolor=${phaseColors.ink}:fontsize=${metadataFontSize}:x=w*0.16:y=h*0.09${weightEffect(metadataFontSize, phaseColors.ink, secondaryFontWeight)}`,
     );
   }
   filters.push(
-    `drawtext=${getFontOption(secondaryFont)}:text='POMODORO STUDIO':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=(w-text_w)/2:y=h*0.09${weightEffect(metadataFontSize, phaseColors.muted)}`,
+    `drawtext=${getFontOption(secondaryFont)}:text='POMODORO STUDIO':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=(w-text_w)/2:y=h*0.09${weightEffect(metadataFontSize, phaseColors.muted, secondaryFontWeight)}`,
     `drawtext=${getFontOption(secondaryFont)}:text='FOCUS SESSION':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=w*0.75:y=h*0.09${weightEffect(metadataFontSize, phaseColors.muted)}`,
-    `drawtext=${getFontOption(primaryFont)}:text='${timerText}':fontcolor=${phaseColors.ink}:fontsize=${timerFontSize}:x=(w-text_w)/2:y=h*0.16${weightEffect(timerFontSize, phaseColors.ink)}`,
+    `drawtext=${getFontOption(primaryFont)}:text='${timerText}':fontcolor=${phaseColors.ink}:fontsize=${timerFontSize}:x=(w-text_w)/2:y=h*0.16${weightEffect(timerFontSize, phaseColors.ink, primaryFontWeight)}`,
     `drawbox=x=${progressX}:y=${progressY}:w=${progressWidth}:h=${progressHeight}:color=${phaseColors.track}@0.14:t=fill`,
     `drawbox=x=${progressX}:y=${progressY}:w='${progressWidth}*(1-t/${durationSeconds})':h=${progressHeight}:color=${phaseColors.accent}:t=fill`,
-    `drawtext=${getFontOption(secondaryFont)}:text='${phaseColors.subtitle}':fontcolor=${phaseColors.muted}:fontsize=${subtitleFontSize}:x=(w-text_w)/2:y=h*0.48${weightEffect(subtitleFontSize, phaseColors.muted)}`,
+    `drawtext=${getFontOption(secondaryFont)}:text='${phaseColors.subtitle}':fontcolor=${phaseColors.muted}:fontsize=${subtitleFontSize}:x=(w-text_w)/2:y=h*0.48${weightEffect(subtitleFontSize, phaseColors.muted, secondaryFontWeight)}`,
   );
 
   return [
@@ -416,7 +420,8 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
     fontId = DEFAULT_FONT_ID,
     primaryFontId = fontId,
     secondaryFontId = fontId ?? DEFAULT_SECONDARY_FONT_ID,
-    fontWeightId = DEFAULT_FONT_WEIGHT_ID,
+    primaryFontWeightId = DEFAULT_FONT_WEIGHT_ID,
+    secondaryFontWeightId = DEFAULT_FONT_WEIGHT_ID,
     showPhaseLabels = DEFAULT_SHOW_PHASE_LABELS,
     imageBackground = false,
     animationLevelId = DEFAULT_ANIMATION_LEVEL_ID,
@@ -429,7 +434,8 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
   } = options;
   const primaryFont = getFont(primaryFontId);
   const secondaryFont = getFont(secondaryFontId);
-  const fontWeight = getFontWeight(fontWeightId);
+  const primaryFontWeight = getFontWeight(primaryFontWeightId);
+  const secondaryFontWeight = getFontWeight(secondaryFontWeightId);
   const focusRingColors = {
     ...DEFAULT_FOCUS_RING_COLORS,
     ...(options.focusRingColors ?? {}),
@@ -540,22 +546,22 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
   const infoTextStartX = infoTextLeft;
   const infoTextY = Math.round(height * 0.61);
   const textFilters = [];
-  const weightEffect = (fontSize, color) => {
-    const borderWidth = fontWeight.borderRatio === 0 ? 0
-      : Math.max(1, Math.round(fontSize * fontWeight.borderRatio));
+  const weightEffect = (fontSize, color, weight) => {
+    const borderWidth = weight.borderRatio === 0 ? 0
+      : Math.max(1, Math.round(fontSize * weight.borderRatio));
     return borderWidth > 0 ? `:borderw=${borderWidth}:bordercolor=${formatColor(color)}` : '';
   };
 
   if (showPhaseLabels) {
     textFilters.push(
-      `drawtext=${getFontOption(secondaryFont)}:text='${phaseLabel}':fontcolor=${formatColor(focusRingColors.phaseLabel)}:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${ringX + ringSize / 2}-text_w/2:y=${ringY + ringSize * 0.62}${weightEffect(Math.max(1, Math.round(height * 0.04)), focusRingColors.phaseLabel)}`,
+      `drawtext=${getFontOption(secondaryFont)}:text='${phaseLabel}':fontcolor=${formatColor(focusRingColors.phaseLabel)}:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${ringX + ringSize / 2}-text_w/2:y=${ringY + ringSize * 0.62}${weightEffect(Math.max(1, Math.round(height * 0.04)), focusRingColors.phaseLabel, secondaryFontWeight)}`,
     );
   }
   textFilters.push(
-    `drawtext=${getFontOption(primaryFont)}:text='${timerText}':fontcolor=${formatColor(focusRingColors.timer)}:fontsize=${timerFontSize}:x=${ringX + ringSize / 2}-text_w/2:y=${timerY}${weightEffect(timerFontSize, focusRingColors.timer)}`,
-    `drawtext=${getFontOption(secondaryFont)}:text='P O M O D O R O':fontcolor=${formatColor(focusRingColors.progress)}:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${durationTextX}:y=${Math.round(height * 0.31)}${weightEffect(Math.max(1, Math.round(height * 0.04)), focusRingColors.progress)}`,
-    `drawtext=${getFontOption(primaryFont)}:text='${durationText}':fontcolor=${formatColor(focusRingColors.timer)}:fontsize=${durationTextFontSize}:x=${durationTextX}:y=${Math.round(height * 0.405)}${weightEffect(durationTextFontSize, focusRingColors.timer)}`,
-    `drawtext=${getFontOption(secondaryFont)}:text='${workInfoText}':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${infoTextFontSize}:x=${infoTextStartX}:y=${infoTextY}${weightEffect(infoTextFontSize, focusRingColors.infoText)}`,
+    `drawtext=${getFontOption(primaryFont)}:text='${timerText}':fontcolor=${formatColor(focusRingColors.timer)}:fontsize=${timerFontSize}:x=${ringX + ringSize / 2}-text_w/2:y=${timerY}${weightEffect(timerFontSize, focusRingColors.timer, primaryFontWeight)}`,
+    `drawtext=${getFontOption(secondaryFont)}:text='P O M O D O R O':fontcolor=${formatColor(focusRingColors.progress)}:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${durationTextX}:y=${Math.round(height * 0.31)}${weightEffect(Math.max(1, Math.round(height * 0.04)), focusRingColors.progress, secondaryFontWeight)}`,
+    `drawtext=${getFontOption(primaryFont)}:text='${durationText}':fontcolor=${formatColor(focusRingColors.timer)}:fontsize=${durationTextFontSize}:x=${durationTextX}:y=${Math.round(height * 0.405)}${weightEffect(durationTextFontSize, focusRingColors.timer, primaryFontWeight)}`,
+    `drawtext=${getFontOption(secondaryFont)}:text='${workInfoText}':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${infoTextFontSize}:x=${infoTextStartX}:y=${infoTextY}${weightEffect(infoTextFontSize, focusRingColors.infoText, secondaryFontWeight)}`,
     `drawtext=${getFontOption(secondaryFont)}:text='${breakInfoText}':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${infoTextFontSize}:x=${infoTextStartX + workInfoTextWidth + infoTextGap}:y=${infoTextY}${weightEffect(infoTextFontSize, focusRingColors.infoText)}`,
   );
 
@@ -678,7 +684,8 @@ function buildFilterGraph(render, customBackgrounds = null) {
     fontId: render.fontId,
     primaryFontId: render.primaryFontId ?? render.fontId,
     secondaryFontId: render.secondaryFontId ?? render.fontId,
-    fontWeightId: render.fontWeightId ?? DEFAULT_FONT_WEIGHT_ID,
+    primaryFontWeightId: render.primaryFontWeightId ?? render.fontWeightId ?? DEFAULT_FONT_WEIGHT_ID,
+    secondaryFontWeightId: render.secondaryFontWeightId ?? render.fontWeightId ?? DEFAULT_FONT_WEIGHT_ID,
     showPhaseLabels: render.showPhaseLabels,
     workLabel: render.workLabel,
     breakLabel: render.breakLabel,
