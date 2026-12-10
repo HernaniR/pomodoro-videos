@@ -42,6 +42,7 @@ const {
   MAX_TIMER_SIZE,
   MIN_TIMER_SIZE,
   listFonts,
+  listVisualPresets,
   listTimerPositions,
   listVisualStyles,
 } = require('./render/visuals');
@@ -392,6 +393,7 @@ function createHttpServer({ config, jobs, logger, customBackgrounds = null }) {
           animationLevels: listAnimationLevels(),
           defaultVisualStyleId: DEFAULT_VISUAL_STYLE_ID,
           visualStyles: listVisualStyles(),
+          visualPresets: listVisualPresets(),
           defaultFontId: DEFAULT_FONT_ID,
           fonts: listFonts(),
           timerPositions: listTimerPositions(),

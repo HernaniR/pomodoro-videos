@@ -43,7 +43,9 @@ const {
 } = require('../src/render/audio');
 const {
   DEFAULT_BREAK_LABEL,
+  DEFAULT_VISUAL_PRESET_ID,
   getFont,
+  listVisualPresets,
   DEFAULT_FOCUS_RING_COLORS,
   DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
   DEFAULT_FONT_ID,
@@ -175,6 +177,7 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
       workSeconds: 10,
       breakColor: '#AABBCC',
       cycleCount: DEFAULT_API_CYCLE_COUNT,
+      visualPresetId: DEFAULT_VISUAL_PRESET_ID,
       backgroundId: DEFAULT_BACKGROUND_ID,
       audioTrackId: DEFAULT_AUDIO_TRACK_ID,
       audioVolume: DEFAULT_AUDIO_VOLUME,
@@ -332,6 +335,35 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
     () => validateRenderRequest({ workSeconds: 0 }, config),
     (error) => error instanceof HttpError && error.statusCode === 400,
   );
+});
+
+test('visual presets provide closed combinations and allow explicit overrides', async () => {
+  const config = await loadConfig();
+  assert.deepEqual(listVisualPresets().map(({ id }) => id), [
+    'custom', 'zen-minimal', 'cozy-studio', 'dark-premium', 'japanese-zen', 'deep-focus',
+  ]);
+  const cozy = validateRenderRequest({ visualPresetId: 'cozy-studio' }, config);
+  assert.equal(cozy.backgroundId, 'sunset');
+  assert.equal(cozy.visualStyleId, 'soft-card');
+  assert.equal(cozy.fontId, 'lora');
+  assert.equal(cozy.timerPosition, 'bottom');
+  const overridden = validateRenderRequest({
+    visualPresetId: 'cozy-studio', backgroundId: 'forest', fontId: 'manrope', timerSize: 125,
+  }, config);
+  assert.equal(overridden.backgroundId, 'forest');
+  assert.equal(overridden.fontId, 'manrope');
+  assert.equal(overridden.timerSize, 125);
+  const deepFocus = validateRenderRequest({ visualPresetId: 'deep-focus' }, config);
+  assert.equal(deepFocus.visualStyleId, 'focus-ring');
+  assert.equal(deepFocus.fontId, 'roboto-mono');
+  assert.equal(deepFocus.focusRingColors.disc, '#1C3049');
+  const changedLayout = validateRenderRequest({
+    visualPresetId: 'deep-focus',
+    visualStyleId: 'classic',
+  }, config);
+  assert.equal(changedLayout.visualStyleId, 'classic');
+  assert.throws(() => validateRenderRequest({ visualPresetId: 'unknown-preset' }, config),
+    (error) => error instanceof HttpError && error.statusCode === 400);
 });
 
 test('bundled font catalog resolves local files for FFmpeg without changing legacy defaults', async () => {
@@ -1587,6 +1619,7 @@ test('API validates JSON, returns progress, and serves only completed output', a
   );
   assert.equal(publicConfig.defaultFontId, DEFAULT_FONT_ID);
   assert.deepEqual(publicConfig.fonts, listFonts());
+  assert.deepEqual(publicConfig.visualPresets, listVisualPresets());
   for (const [url, family] of [
     ['/fonts/manrope/Manrope.ttf', 'Manrope'],
     ['/fonts/montserrat/Montserrat.ttf', 'Montserrat'],

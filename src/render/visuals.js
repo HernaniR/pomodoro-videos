@@ -1,3 +1,42 @@
+const DEFAULT_VISUAL_PRESET_ID = 'custom';
+const VISUAL_PRESETS = Object.freeze([
+  { id: 'custom', label: 'Personalizado', description: 'Mantén tus ajustes actuales y crea tu propia combinación.', options: {} },
+  { id: 'zen-minimal', label: 'Zen Minimal', description: 'Limpio, luminoso y sin distracciones.', options: {
+    backgroundId: 'solid', workColor: '#E8EEE8', breakColor: '#DDE8E2', visualStyleId: 'classic',
+    fontId: 'manrope', timerSize: 110, timerPosition: 'center', animationLevelId: 'none',
+    showPhaseLabels: true, workLabel: 'FOCUS', breakLabel: 'REST',
+  } },
+  { id: 'cozy-studio', label: 'Cozy Studio', description: 'Tonos cálidos, tipografía editorial y ambiente acogedor.', options: {
+    backgroundId: 'sunset', visualStyleId: 'soft-card', fontId: 'lora', timerSize: 105,
+    timerPosition: 'bottom', animationLevelId: 'subtle', showPhaseLabels: true,
+    workLabel: 'FOCUS', breakLabel: 'REST',
+  } },
+  { id: 'dark-premium', label: 'Dark Premium', description: 'Oscuro, elegante y con contraste cinematográfico.', options: {
+    backgroundId: 'night', visualStyleId: 'editorial', fontId: 'montserrat', timerSize: 115,
+    timerPosition: 'center', animationLevelId: 'subtle', showPhaseLabels: true,
+    workLabel: 'DEEP WORK', breakLabel: 'RESET',
+  } },
+  { id: 'japanese-zen', label: 'Japanese Zen', description: 'Serenidad natural y composición panorámica.', options: {
+    backgroundId: 'alpine-mist', visualStyleId: 'horizon', fontId: 'lora', timerSize: 100,
+    animationLevelId: 'subtle', showPhaseLabels: true, workLabel: 'FOCUS', breakLabel: 'BREATHE',
+  } },
+  { id: 'deep-focus', label: 'Deep Focus', description: 'Anillo de progreso y estética técnica para sesiones intensas.', options: {
+    backgroundId: 'night', visualStyleId: 'focus-ring', fontId: 'roboto-mono', timerSize: 100,
+    animationLevelId: 'dynamic', showPhaseLabels: true, workLabel: 'FOCUS', breakLabel: 'BREAK',
+    focusRingColors: { timer: '#F4F6FA', progress: '#F49443', track: '#354963',
+      disc: '#1C3049', phaseLabel: '#A9C3E2', infoText: '#B8CBE2' },
+    focusRingDiscTransparent: false,
+  } },
+]);
+const VISUAL_PRESET_BY_ID = new Map(VISUAL_PRESETS.map((preset) => [preset.id, preset]));
+function isVisualPresetId(id) { return typeof id === 'string' && VISUAL_PRESET_BY_ID.has(id); }
+function getVisualPreset(id) { return VISUAL_PRESET_BY_ID.get(id); }
+function listVisualPresets() {
+  return VISUAL_PRESETS.map(({ id, label, description, options }) => ({
+    id, label, description, options: structuredClone(options),
+  }));
+}
+
 const DEFAULT_VISUAL_STYLE_ID = 'classic';
 const DEFAULT_FONT_ID = 'sans';
 const DEFAULT_TIMER_SIZE = 100;
@@ -152,6 +191,7 @@ function listTimerPositions() {
 }
 
 module.exports = {
+  DEFAULT_VISUAL_PRESET_ID,
   DEFAULT_BREAK_LABEL,
   DEFAULT_FOCUS_RING_COLORS,
   DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
@@ -164,12 +204,15 @@ module.exports = {
   MAX_TIMER_SIZE,
   MIN_TIMER_SIZE,
   getFont,
+  getVisualPreset,
   getTimerPosition,
   getVisualStyle,
   isFontId,
+  isVisualPresetId,
   isTimerPosition,
   isVisualStyleId,
   listFonts,
+  listVisualPresets,
   listTimerPositions,
   listVisualStyles,
 };
