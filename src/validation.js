@@ -59,6 +59,8 @@ function validateRenderRequest(value, config, customBackgrounds = null) {
     'visualPresetId',
     'typographyPresetId',
     'fontWeightId',
+    'primaryFontWeightId',
+    'secondaryFontWeightId',
     'primaryFontId',
     'secondaryFontId',
     'cycleCount',
@@ -253,13 +255,28 @@ function validateRenderRequest(value, config, customBackgrounds = null) {
   render.secondaryFontId = secondaryFontId;
   render.fontId = primaryFontId;
 
-  const fontWeightId = Object.hasOwn(value, 'fontWeightId')
-    ? value.fontWeightId
+  const legacyWeightId = Object.hasOwn(explicitOptions, 'fontWeightId')
+    ? explicitOptions.fontWeightId
     : DEFAULT_FONT_WEIGHT_ID;
-  if (!isFontWeightId(fontWeightId)) {
-    throw new HttpError(400, 'Invalid fontWeightId; expected regular, medium, or bold');
+  const primaryFontWeightId = Object.hasOwn(explicitOptions, 'primaryFontWeightId')
+    ? explicitOptions.primaryFontWeightId
+    : Object.hasOwn(explicitOptions, 'fontWeightId')
+      ? legacyWeightId
+      : value.primaryFontWeightId ?? legacyWeightId;
+  const secondaryFontWeightId = Object.hasOwn(explicitOptions, 'secondaryFontWeightId')
+    ? explicitOptions.secondaryFontWeightId
+    : Object.hasOwn(explicitOptions, 'fontWeightId')
+      ? legacyWeightId
+      : value.secondaryFontWeightId ?? legacyWeightId;
+  for (const [key, weightId] of Object.entries({ primaryFontWeightId, secondaryFontWeightId })) {
+    if (!isFontWeightId(weightId)) {
+      throw new HttpError(400, `Invalid ${key}; expected regular, medium, or bold`);
+    }
   }
-  render.fontWeightId = fontWeightId;
+  render.primaryFontWeightId = primaryFontWeightId;
+  render.secondaryFontWeightId = secondaryFontWeightId;
+  // Legacy alias retained for older clients; new clients should use the role-specific fields.
+  render.fontWeightId = primaryFontWeightId;
 
   const showPhaseLabels = Object.hasOwn(value, 'showPhaseLabels')
     ? value.showPhaseLabels
