@@ -76,7 +76,7 @@ function buildBackgroundFilters({ imageBackground, animationLevel, width, height
 
 function estimateTextWidth(text, fontId, fontSize) {
   const widthUnits = [...text].reduce((total, character) => {
-    if (fontId === 'mono') return total + 0.602;
+    if (fontId === 'mono' || fontId === 'roboto-mono') return total + 0.602;
     if (character === ' ') return total + 0.35;
     if (character === '_') return total + 0.62;
     if (character === '-') return total + 0.4;
@@ -339,7 +339,7 @@ function buildHorizonPhaseGraph(inputLabel, outputName, options, transitionFilte
     );
   }
   filters.push(
-    `drawtext=${getFontOption(getFont('roboto-mono'))}:text='POMODORO STUDIO':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=(w-text_w)/2:y=h*0.09`,
+    `drawtext=${getFontOption(getFont('mono'))}:text='POMODORO STUDIO':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=(w-text_w)/2:y=h*0.09`,
     `drawtext=${getFontOption(getFont('roboto-mono'))}:text='FOCUS SESSION':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=w*0.75:y=h*0.09`,
     `drawtext=${getFontOption(font)}:text='${timerText}':fontcolor=${phaseColors.ink}:fontsize=${timerFontSize}:x=(w-text_w)/2:y=h*0.16`,
     `drawbox=x=${progressX}:y=${progressY}:w=${progressWidth}:h=${progressHeight}:color=${phaseColors.track}@0.14:t=fill`,
