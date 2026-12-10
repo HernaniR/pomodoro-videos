@@ -44,8 +44,10 @@ const {
 const {
   DEFAULT_BREAK_LABEL,
   DEFAULT_VISUAL_PRESET_ID,
+  DEFAULT_TYPOGRAPHY_PRESET_ID,
   getFont,
   listVisualPresets,
+  listTypographyPresets,
   DEFAULT_FOCUS_RING_COLORS,
   DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
   DEFAULT_FONT_ID,
@@ -178,6 +180,7 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
       breakColor: '#AABBCC',
       cycleCount: DEFAULT_API_CYCLE_COUNT,
       visualPresetId: DEFAULT_VISUAL_PRESET_ID,
+      typographyPresetId: DEFAULT_TYPOGRAPHY_PRESET_ID,
       backgroundId: DEFAULT_BACKGROUND_ID,
       audioTrackId: DEFAULT_AUDIO_TRACK_ID,
       audioVolume: DEFAULT_AUDIO_VOLUME,
@@ -188,6 +191,8 @@ test('validates duration and color overrides without accepting arbitrary FFmpeg 
       timerSize: DEFAULT_TIMER_SIZE,
       timerPosition: DEFAULT_TIMER_POSITION,
       fontId: DEFAULT_FONT_ID,
+      primaryFontId: DEFAULT_FONT_ID,
+      secondaryFontId: DEFAULT_FONT_ID,
       showPhaseLabels: DEFAULT_SHOW_PHASE_LABELS,
       focusRingColors: DEFAULT_FOCUS_RING_COLORS,
       focusRingDiscTransparent: DEFAULT_FOCUS_RING_DISC_TRANSPARENT,
@@ -352,6 +357,8 @@ test('visual presets provide closed combinations and allow explicit overrides', 
   }, config);
   assert.equal(overridden.backgroundId, 'forest');
   assert.equal(overridden.fontId, 'manrope');
+  assert.equal(overridden.primaryFontId, 'manrope');
+  assert.equal(overridden.secondaryFontId, 'manrope');
   assert.equal(overridden.timerSize, 125);
   const deepFocus = validateRenderRequest({ visualPresetId: 'deep-focus' }, config);
   assert.equal(deepFocus.visualStyleId, 'focus-ring');
@@ -363,6 +370,27 @@ test('visual presets provide closed combinations and allow explicit overrides', 
   }, config);
   assert.equal(changedLayout.visualStyleId, 'classic');
   assert.throws(() => validateRenderRequest({ visualPresetId: 'unknown-preset' }, config),
+    (error) => error instanceof HttpError && error.statusCode === 400);
+});
+
+test('typography presets keep primary and secondary fonts independent', async () => {
+  const config = await loadConfig();
+  assert.deepEqual(listTypographyPresets().map(({ id }) => id), ['custom', 'modern', 'elegant', 'cozy', 'technical']);
+  const expected = { modern: ['manrope', 'roboto-mono'], elegant: ['lora', 'montserrat'], cozy: ['lora', 'manrope'], technical: ['roboto-mono', 'manrope'] };
+  for (const [id, [primaryFontId, secondaryFontId]] of Object.entries(expected)) {
+    const result = validateRenderRequest({ typographyPresetId: id }, config);
+    assert.equal(result.primaryFontId, primaryFontId);
+    assert.equal(result.secondaryFontId, secondaryFontId);
+  }
+  const layered = validateRenderRequest({ visualPresetId: 'cozy-studio', typographyPresetId: 'modern', secondaryFontId: 'lora' }, config);
+  assert.equal(layered.primaryFontId, 'manrope');
+  assert.equal(layered.secondaryFontId, 'lora');
+  const legacy = validateRenderRequest({ fontId: 'montserrat' }, config);
+  assert.equal(legacy.primaryFontId, 'montserrat');
+  assert.equal(legacy.secondaryFontId, 'montserrat');
+  assert.throws(() => validateRenderRequest({ typographyPresetId: 'unknown' }, config),
+    (error) => error instanceof HttpError && error.statusCode === 400);
+  assert.throws(() => validateRenderRequest({ primaryFontId: 'unknown' }, config),
     (error) => error instanceof HttpError && error.statusCode === 400);
 });
 
@@ -1620,6 +1648,8 @@ test('API validates JSON, returns progress, and serves only completed output', a
   assert.equal(publicConfig.defaultFontId, DEFAULT_FONT_ID);
   assert.deepEqual(publicConfig.fonts, listFonts());
   assert.deepEqual(publicConfig.visualPresets, listVisualPresets());
+  assert.deepEqual(publicConfig.typographyPresets, listTypographyPresets());
+  assert.equal(publicConfig.defaultTypographyPresetId, DEFAULT_TYPOGRAPHY_PRESET_ID);
   for (const [url, family] of [
     ['/fonts/manrope/Manrope.ttf', 'Manrope'],
     ['/fonts/montserrat/Montserrat.ttf', 'Montserrat'],
