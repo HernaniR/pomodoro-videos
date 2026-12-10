@@ -427,8 +427,8 @@ test('typography presets keep primary and secondary fonts independent', async ()
   assert.equal(splitWeights.primaryFontWeightId, 'bold');
   assert.equal(splitWeights.secondaryFontWeightId, 'regular');
   const splitGraph = buildFilterGraph({ ...config.render, ...splitWeights, visualStyleId: 'classic' });
-  const labelFilter = splitGraph.match(/drawtext=[^;]*text='WORK'[^;]*/)?.[0] ?? '';
-  const timerFilter = splitGraph.match(/drawtext=[^;]*text='%\{eif[^;]*/)?.[0] ?? '';
+  const labelFilter = splitGraph.match(/drawtext=[^,;]*text='WORK'[^,;]*/)?.[0] ?? '';
+  const timerFilter = splitGraph.match(/drawtext=[^,;]*text='%\{eif[^,;]*/)?.[0] ?? '';
   assert.doesNotMatch(labelFilter, /borderw=[1-9]/);
   assert.match(timerFilter, /borderw=[1-9]/);
   const legacyWeight = validateRenderRequest({ fontWeightId: 'bold' }, config);
