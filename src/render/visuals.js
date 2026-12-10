@@ -4,21 +4,21 @@ const VISUAL_PRESETS = Object.freeze([
   { id: 'zen-minimal', label: 'Zen Minimal', description: 'Limpio, luminoso y sin distracciones.', options: {
     backgroundId: 'solid', workColor: '#E8EEE8', breakColor: '#DDE8E2', visualStyleId: 'classic',
     fontId: 'manrope', timerSize: 110, timerPosition: 'center', animationLevelId: 'none',
-    showPhaseLabels: true, workLabel: 'FOCUS', breakLabel: 'REST', fontWeightId: 'medium',
+    showPhaseLabels: true, workLabel: 'FOCUS', breakLabel: 'REST', primaryFontWeightId: 'bold', secondaryFontWeightId: 'regular',
   } },
   { id: 'cozy-studio', label: 'Cozy Studio', description: 'Tonos cálidos, tipografía editorial y ambiente acogedor.', options: {
     backgroundId: 'sunset', visualStyleId: 'soft-card', fontId: 'lora', timerSize: 105,
     timerPosition: 'bottom', animationLevelId: 'subtle', showPhaseLabels: true,
-    workLabel: 'FOCUS', breakLabel: 'REST', fontWeightId: 'medium',
+    workLabel: 'FOCUS', breakLabel: 'REST', primaryFontWeightId: 'medium', secondaryFontWeightId: 'regular',
   } },
   { id: 'dark-premium', label: 'Dark Premium', description: 'Oscuro, elegante y con contraste cinematográfico.', options: {
     backgroundId: 'night', visualStyleId: 'editorial', fontId: 'montserrat', timerSize: 115,
     timerPosition: 'center', animationLevelId: 'subtle', showPhaseLabels: true,
-    workLabel: 'DEEP WORK', breakLabel: 'RESET', fontWeightId: 'medium',
+    workLabel: 'DEEP WORK', breakLabel: 'RESET', primaryFontWeightId: 'medium', secondaryFontWeightId: 'medium',
   } },
   { id: 'japanese-zen', label: 'Japanese Zen', description: 'Serenidad natural y composición panorámica.', options: {
     backgroundId: 'alpine-mist', visualStyleId: 'horizon', fontId: 'lora', timerSize: 100,
-    animationLevelId: 'subtle', showPhaseLabels: true, workLabel: 'FOCUS', breakLabel: 'BREATHE', fontWeightId: 'regular',
+    animationLevelId: 'subtle', showPhaseLabels: true, workLabel: 'FOCUS', breakLabel: 'BREATHE', primaryFontWeightId: 'regular', secondaryFontWeightId: 'medium',
   } },
   { id: 'deep-focus', label: 'Deep Focus', description: 'Anillo de progreso y estética técnica para sesiones intensas.', options: {
     backgroundId: 'night', visualStyleId: 'focus-ring', fontId: 'roboto-mono', timerSize: 100,
@@ -26,7 +26,7 @@ const VISUAL_PRESETS = Object.freeze([
     focusRingColors: { timer: '#F4F6FA', progress: '#F49443', track: '#354963',
       disc: '#1C3049', phaseLabel: '#A9C3E2', infoText: '#B8CBE2' },
     focusRingDiscTransparent: false,
-    fontWeightId: 'medium',
+    primaryFontWeightId: 'bold', secondaryFontWeightId: 'medium',
   } },
 ]);
 const VISUAL_PRESET_BY_ID = new Map(VISUAL_PRESETS.map((preset) => [preset.id, preset]));
@@ -51,10 +51,10 @@ function getFontWeight(id) { return FONT_WEIGHT_BY_ID.get(id); }
 function listFontWeights() { return FONT_WEIGHTS.map(({ id, label }) => ({ id, label })); }
 const TYPOGRAPHY_PRESETS = Object.freeze([
   { id: 'custom', label: 'Personalizado', description: 'Elige libremente las dos familias tipográficas.', options: {} },
-  { id: 'modern', label: 'Modern', description: 'Manrope para el contador y Roboto Mono para las etiquetas.', options: { primaryFontId: 'manrope', secondaryFontId: 'roboto-mono', fontWeightId: 'medium' } },
-  { id: 'elegant', label: 'Elegant', description: 'Lora para el contador y Montserrat para las etiquetas.', options: { primaryFontId: 'lora', secondaryFontId: 'montserrat', fontWeightId: 'regular' } },
-  { id: 'cozy', label: 'Cozy', description: 'Lora para el contador y Manrope para las etiquetas.', options: { primaryFontId: 'lora', secondaryFontId: 'manrope', fontWeightId: 'medium' } },
-  { id: 'technical', label: 'Technical', description: 'Roboto Mono para el contador y Manrope para las etiquetas.', options: { primaryFontId: 'roboto-mono', secondaryFontId: 'manrope', fontWeightId: 'medium' } },
+  { id: 'modern', label: 'Modern', description: 'Manrope para el contador y Roboto Mono para las etiquetas.', options: { primaryFontId: 'manrope', secondaryFontId: 'roboto-mono', primaryFontWeightId: 'bold', secondaryFontWeightId: 'regular' } },
+  { id: 'elegant', label: 'Elegant', description: 'Lora para el contador y Montserrat para las etiquetas.', options: { primaryFontId: 'lora', secondaryFontId: 'montserrat', primaryFontWeightId: 'regular', secondaryFontWeightId: 'medium' } },
+  { id: 'cozy', label: 'Cozy', description: 'Lora para el contador y Manrope para las etiquetas.', options: { primaryFontId: 'lora', secondaryFontId: 'manrope', primaryFontWeightId: 'medium', secondaryFontWeightId: 'regular' } },
+  { id: 'technical', label: 'Technical', description: 'Roboto Mono para el contador y Manrope para las etiquetas.', options: { primaryFontId: 'roboto-mono', secondaryFontId: 'manrope', primaryFontWeightId: 'bold', secondaryFontWeightId: 'medium' } },
 ]);
 const TYPOGRAPHY_PRESET_BY_ID = new Map(TYPOGRAPHY_PRESETS.map((preset) => [preset.id, preset]));
 function isTypographyPresetId(id) { return typeof id === 'string' && TYPOGRAPHY_PRESET_BY_ID.has(id); }
