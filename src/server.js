@@ -539,6 +539,39 @@ function createHttpServer({ config, jobs, logger, customBackgrounds = null }) {
         return;
       }
 
+      const thumbnailMatch = pathname.match(/^\/api\/renders\/([^/]+)\/thumbnail$/);
+      if (thumbnailMatch && request.method === 'GET') {
+        const [, id] = thumbnailMatch;
+        if (!JOB_ID_PATTERN.test(id)) {
+          throw new HttpError(404, 'Thumbnail not found');
+        }
+
+        const thumbnailPath = jobs.getThumbnailPath(id);
+        const thumbnailName = jobs.getThumbnailName(id);
+        if (!thumbnailPath || !thumbnailName) {
+          throw new HttpError(404, 'Completed thumbnail not found');
+        }
+
+        const thumbnailStat = await stat(thumbnailPath);
+        response.writeHead(200, {
+          'Content-Type': 'image/jpeg',
+          'Content-Length': thumbnailStat.size,
+          'Content-Disposition': `attachment; filename="${thumbnailName}"`,
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        const stream = createReadStream(thumbnailPath);
+        stream.on('error', (error) => {
+          logger.log('error', 'thumbnail_download_stream_failed', {
+            jobId: id,
+            message: error.message,
+          });
+          response.destroy();
+        });
+        stream.pipe(response);
+        return;
+      }
+
       const jobMatch = pathname.match(/^\/api\/renders\/([^/]+)$/);
       if (jobMatch && request.method === 'GET') {
         const [, id] = jobMatch;

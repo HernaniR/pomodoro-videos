@@ -68,7 +68,12 @@ node scripts/render.js
 ```
 
 El cliente CLI inicia la generación, consulta el progreso y muestra la fase
-actual. Al terminar, el MP4 queda en `output/pomodoro-<id>.mp4`. El render
+actual. Al terminar, el MP4 queda en `output/pomodoro-<id>.mp4`. En los renders
+desde la interfaz, el servidor genera también una miniatura JPEG de 1280×720
+a partir de un fotograma real del vídeo, guardada como
+`output/pomodoro-<id>-thumbnail.jpg`. La interfaz ofrece enlaces separados
+para descargar el MP4 y la miniatura lista para subir a YouTube. Si FFmpeg no
+puede crear la miniatura, el vídeo terminado se conserva y sigue disponible. El render
 predeterminado es 1920x1080, 30 FPS, H.264, trabajo 25:00 y descanso 05:00.
 Detén el servidor con `Ctrl+C`.
 
@@ -207,6 +212,10 @@ permanecen estáticos, pero conservan el fundido. Si no se envía
   un ciclo.
 - `GET /api/renders/<id>`: consulta estado, progreso y enlace de descarga.
 - `GET /api/renders/<id>/file`: descarga el MP4 si el trabajo terminó.
+- `GET /api/renders/<id>/thumbnail`: descarga la miniatura JPEG de 1280×720
+  cuando el render terminó y la extracción del fotograma se completó. El estado
+  del trabajo incluye `thumbnailUrl` y, si falla esa etapa, `thumbnailError`;
+  el MP4 no se elimina por un fallo exclusivo de la miniatura.
 
 El servidor acepta únicamente el host local `127.0.0.1` en su puerto de escucha.
 Para `POST /api/renders`, `POST /api/previews` y `POST /api/backgrounds`, también

@@ -1845,6 +1845,30 @@ test('API validates JSON, returns progress, and serves only completed output', a
   assert.equal(download.headers.get('content-type'), 'video/mp4');
   assert.ok((await download.arrayBuffer()).byteLength > 0);
 
+  assert.equal(status.thumbnailUrl, `/api/renders/${started.id}/thumbnail`);
+  const thumbnailDownload = await fetch(`${baseUrl}${status.thumbnailUrl}`);
+  assert.equal(thumbnailDownload.status, 200);
+  assert.equal(thumbnailDownload.headers.get('content-type'), 'image/jpeg');
+  assert.match(
+    thumbnailDownload.headers.get('content-disposition'),
+    /pomodoro-[\da-f-]+-thumbnail\.jpg/,
+  );
+  const thumbnailBytes = Buffer.from(await thumbnailDownload.arrayBuffer());
+  assert.ok(thumbnailBytes.length > 1000);
+  assert.deepEqual(thumbnailBytes.subarray(0, 2), Buffer.from([0xff, 0xd8]));
+  const thumbnailProbe = spawnSync('ffprobe', [
+    '-v', 'error',
+    '-select_streams', 'v:0',
+    '-show_entries', 'stream=width,height',
+    '-of', 'json',
+    jobs.getThumbnailPath(started.id),
+  ], { encoding: 'utf8' });
+  assert.equal(thumbnailProbe.status, 0, thumbnailProbe.stderr);
+  assert.deepEqual(
+    JSON.parse(thumbnailProbe.stdout).streams[0],
+    { width: 1280, height: 720 },
+  );
+
   config.ffmpegPath = '/path/that/does/not/exist';
   const failedStart = await fetch(`${baseUrl}/api/renders`, {
     method: 'POST',

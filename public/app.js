@@ -11,6 +11,7 @@ const errorMessage = document.querySelector('#error-message');
 const progress = document.querySelector('#render-progress');
 const progressPercent = document.querySelector('#progress-percent');
 const downloadLink = document.querySelector('#download-link');
+const thumbnailLink = document.querySelector('#thumbnail-link');
 const workMinutesInput = document.querySelector('#work-minutes');
 const breakMinutesInput = document.querySelector('#break-minutes');
 const cycleCountInput = document.querySelector('#cycle-count');
@@ -851,7 +852,9 @@ function updateRunningStatus(job) {
     ? 'Preparando el ciclo base · '
     : job.stage === 'assembly'
       ? 'Ensamblando ciclos · '
-      : '';
+      : job.stage === 'thumbnail'
+        ? 'Generando miniatura de YouTube · '
+        : '';
   const cycle = Number.isInteger(job.cycleIndex) && Number.isInteger(job.cycleCount)
     ? `Ciclo ${job.cycleIndex} de ${job.cycleCount} · `
     : '';
@@ -864,16 +867,25 @@ async function pollRender(jobId) {
     setProgress(job.progressPercent);
 
     if (job.status === 'completed') {
-      if (typeof job.downloadUrl !== 'string'
-        || !job.downloadUrl.startsWith(`/api/renders/${encodeURIComponent(jobId)}/file`)) {
+      const expectedVideoUrl = `/api/renders/${encodeURIComponent(jobId)}/file`;
+      const expectedThumbnailUrl = `/api/renders/${encodeURIComponent(jobId)}/thumbnail`;
+      if (job.downloadUrl !== expectedVideoUrl) {
         setBusy(false);
         setStatus('El vídeo terminó, pero no se recibió un enlace de descarga válido.');
         return;
       }
       setProgress(100);
-      setStatus('Vídeo listo para descargar.');
       downloadLink.href = job.downloadUrl;
       downloadLink.hidden = false;
+      if (job.thumbnailUrl === expectedThumbnailUrl) {
+        thumbnailLink.href = job.thumbnailUrl;
+        thumbnailLink.hidden = false;
+        setStatus('Vídeo y miniatura listos para descargar.');
+      } else {
+        thumbnailLink.hidden = true;
+        setStatus('Vídeo listo. No se pudo generar la miniatura.');
+        if (job.thumbnailError) showError(job.thumbnailError);
+      }
       setBusy(false);
       return;
     }
@@ -1046,6 +1058,7 @@ form.addEventListener('submit', async (event) => {
 
   showError();
   downloadLink.hidden = true;
+  thumbnailLink.hidden = true;
   setProgress(0);
   setStatus('Enviando la solicitud al servidor local…');
   setBusy(true);
