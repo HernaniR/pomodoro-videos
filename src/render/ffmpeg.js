@@ -372,7 +372,7 @@ function buildHorizonPhaseGraph(inputLabel, outputName, options, transitionFilte
   }
   filters.push(
     `drawtext=${getFontOption(secondaryFont)}:text='POMODORO STUDIO':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=(w-text_w)/2:y=h*0.09${weightEffect(metadataFontSize, phaseColors.muted, secondaryFontWeight)}`,
-    `drawtext=${getFontOption(secondaryFont)}:text='FOCUS SESSION':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=w*0.75:y=h*0.09${weightEffect(metadataFontSize, phaseColors.muted)}`,
+    `drawtext=${getFontOption(secondaryFont)}:text='FOCUS SESSION':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=w*0.75:y=h*0.09${weightEffect(metadataFontSize, phaseColors.muted, secondaryFontWeight)}`,
     `drawtext=${getFontOption(primaryFont)}:text='${timerText}':fontcolor=${phaseColors.ink}:fontsize=${timerFontSize}:x=(w-text_w)/2:y=h*0.16${weightEffect(timerFontSize, phaseColors.ink, primaryFontWeight)}`,
     `drawbox=x=${progressX}:y=${progressY}:w=${progressWidth}:h=${progressHeight}:color=${phaseColors.track}@0.14:t=fill`,
     `drawbox=x=${progressX}:y=${progressY}:w='${progressWidth}*(1-t/${durationSeconds})':h=${progressHeight}:color=${phaseColors.accent}:t=fill`,
@@ -562,7 +562,7 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
     `drawtext=${getFontOption(secondaryFont)}:text='P O M O D O R O':fontcolor=${formatColor(focusRingColors.progress)}:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${durationTextX}:y=${Math.round(height * 0.31)}${weightEffect(Math.max(1, Math.round(height * 0.04)), focusRingColors.progress, secondaryFontWeight)}`,
     `drawtext=${getFontOption(primaryFont)}:text='${durationText}':fontcolor=${formatColor(focusRingColors.timer)}:fontsize=${durationTextFontSize}:x=${durationTextX}:y=${Math.round(height * 0.405)}${weightEffect(durationTextFontSize, focusRingColors.timer, primaryFontWeight)}`,
     `drawtext=${getFontOption(secondaryFont)}:text='${workInfoText}':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${infoTextFontSize}:x=${infoTextStartX}:y=${infoTextY}${weightEffect(infoTextFontSize, focusRingColors.infoText, secondaryFontWeight)}`,
-    `drawtext=${getFontOption(secondaryFont)}:text='${breakInfoText}':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${infoTextFontSize}:x=${infoTextStartX + workInfoTextWidth + infoTextGap}:y=${infoTextY}${weightEffect(infoTextFontSize, focusRingColors.infoText)}`,
+    `drawtext=${getFontOption(secondaryFont)}:text='${breakInfoText}':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${infoTextFontSize}:x=${infoTextStartX + workInfoTextWidth + infoTextGap}:y=${infoTextY}${weightEffect(infoTextFontSize, focusRingColors.infoText, secondaryFontWeight)}`,
   );
 
   return [
