@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const http = require('node:http');
 const {
+  access,
   mkdtemp,
   mkdir,
   readFile,
@@ -349,11 +350,21 @@ test('bundled font catalog resolves local files for FFmpeg without changing lega
       animationLevelId: 'none',
     });
     assert.match(graph, /fontfile='/, `${id} should render through fontfile`);
-    assert.ok(graph.includes(path.basename(font.file).split('[')[0]), `${id} font file should be referenced in the FFmpeg graph`);
+    assert.ok(graph.includes(path.basename(font.file)), `${id} font file should be referenced in the FFmpeg graph`);
+    const fontPath = path.resolve(__dirname, '..', font.file);
+    runFfmpeg([
+      '-f', 'lavfi',
+      '-i', 'color=c=black:s=320x180:d=0.1',
+      '-vf', `drawtext=fontfile='${fontPath}':text='Font test':fontsize=32:fontcolor=white:x=10:y=10`,
+      '-frames:v', '1',
+      '-f', 'null',
+      '-',
+    ]);
   }
   assert.equal(getFont('sans').family, 'DejaVu Sans');
   assert.equal(getFont('serif').family, 'DejaVu Serif');
   assert.equal(getFont('mono').family, 'DejaVu Sans Mono');
+  assert.deepEqual(listFonts().map(({ id }) => id), ['sans', 'serif', 'mono']);
 });
 
 test('timer expression uses FFmpeg frame timestamps and counts down by whole seconds', () => {

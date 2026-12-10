@@ -340,7 +340,7 @@ function buildHorizonPhaseGraph(inputLabel, outputName, options, transitionFilte
   }
   filters.push(
     `drawtext=${getFontOption(getFont('mono'))}:text='POMODORO STUDIO':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=(w-text_w)/2:y=h*0.09`,
-    `drawtext=${getFontOption(getFont('roboto-mono'))}:text='FOCUS SESSION':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=w*0.75:y=h*0.09`,
+    `drawtext=${getFontOption(getFont('mono'))}:text='FOCUS SESSION':fontcolor=${phaseColors.muted}:fontsize=${metadataFontSize}:x=w*0.75:y=h*0.09`,
     `drawtext=${getFontOption(font)}:text='${timerText}':fontcolor=${phaseColors.ink}:fontsize=${timerFontSize}:x=(w-text_w)/2:y=h*0.16`,
     `drawbox=x=${progressX}:y=${progressY}:w=${progressWidth}:h=${progressHeight}:color=${phaseColors.track}@0.14:t=fill`,
     `drawbox=x=${progressX}:y=${progressY}:w='${progressWidth}*(1-t/${durationSeconds})':h=${progressHeight}:color=${phaseColors.accent}:t=fill`,
