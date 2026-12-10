@@ -1652,6 +1652,7 @@ test('API validates JSON, returns progress, and serves only completed output', a
     ['classic', 'soft-card', 'editorial', 'focus-ring', 'horizon'],
   );
   assert.equal(publicConfig.defaultFontId, DEFAULT_FONT_ID);
+  assert.equal(publicConfig.defaultSecondaryFontId, DEFAULT_FONT_ID);
   assert.deepEqual(publicConfig.fonts, listFonts());
   assert.deepEqual(publicConfig.visualPresets, listVisualPresets());
   assert.deepEqual(publicConfig.typographyPresets, listTypographyPresets());
