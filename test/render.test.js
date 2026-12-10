@@ -426,6 +426,13 @@ test('typography presets keep primary and secondary fonts independent', async ()
   }, config);
   assert.equal(splitWeights.primaryFontWeightId, 'bold');
   assert.equal(splitWeights.secondaryFontWeightId, 'regular');
+  const manualWeightOverrides = validateRenderRequest({
+    typographyPresetId: 'modern',
+    primaryFontWeightId: 'regular',
+    secondaryFontWeightId: 'bold',
+  }, config);
+  assert.equal(manualWeightOverrides.primaryFontWeightId, 'regular');
+  assert.equal(manualWeightOverrides.secondaryFontWeightId, 'bold');
   const splitGraph = buildFilterGraph({ ...config.render, ...splitWeights, visualStyleId: 'classic' });
   const labelFilter = splitGraph.match(/drawtext=[^,;]*text='WORK'[^,;]*/)?.[0] ?? '';
   const timerFilter = splitGraph.match(/drawtext=[^,;]*text='%\{eif[^,;]*/)?.[0] ?? '';
