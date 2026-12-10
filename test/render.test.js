@@ -437,8 +437,8 @@ test('typography presets keep primary and secondary fonts independent', async ()
   const labelFilter = splitGraph.match(/drawtext=[^,;]*text='WORK'[^,;]*/)?.[0] ?? '';
   const timerTextIndex = splitGraph.indexOf(`text='${buildTimerText(1500)}'`);
   assert.notEqual(timerTextIndex, -1, 'timer drawtext should exist');
-  const timerFilterStart = splitGraph.lastIndexOf('drawtext=', timerTextIndex);
-  const timerFilterEnd = splitGraph.indexOf(',drawtext=', timerTextIndex);
+  const timerFilterStart = splitGraph.lastIndexOf(',drawtext=', timerTextIndex) + 1;
+  const timerFilterEnd = splitGraph.indexOf(';', timerTextIndex);
   const timerFilter = splitGraph.slice(
     timerFilterStart,
     timerFilterEnd === -1 ? undefined : timerFilterEnd,
