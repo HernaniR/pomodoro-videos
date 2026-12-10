@@ -1224,10 +1224,13 @@ test('renders a progress ring that depletes with each phase countdown', async (t
   assert.match(customPaletteGraph, /text='0\\:04 \/ 0\\:02':fontcolor=0x123456/);
   assert.match(customPaletteGraph, /text='0\\:04 focus':fontcolor=0x0F1E2D/);
   assert.match(customPaletteGraph, /text='0\\:02 break':fontcolor=0x0F1E2D/);
+  const durationHeadingMatch = customPaletteGraph.match(/text='0\\:04 \/ 0\\:02':fontcolor=0x123456:fontsize=\d+:x=(\d+):y=\d+/);
   const workInfoTextMatch = customPaletteGraph.match(/text='0\\:04 focus':fontcolor=0x0F1E2D:fontsize=(\d+):x=(\d+):y=(\d+)/);
   const breakInfoTextMatch = customPaletteGraph.match(/text='0\\:02 break':fontcolor=0x0F1E2D:fontsize=(\d+):x=(\d+):y=(\d+)/);
+  assert.ok(durationHeadingMatch, 'duration heading should be rendered');
   assert.ok(workInfoTextMatch, 'work duration should be rendered in the info row');
   assert.ok(breakInfoTextMatch, 'break duration should be rendered in the info row');
+  assert.equal(workInfoTextMatch[2], durationHeadingMatch[1], 'info row should align with the duration heading');
   assert.equal(workInfoTextMatch[1], breakInfoTextMatch[1], 'both labels should use the same font size');
   assert.equal(workInfoTextMatch[3], breakInfoTextMatch[3], 'both labels should share one baseline');
   assert.ok(Number(breakInfoTextMatch[2]) > Number(workInfoTextMatch[2]), 'break label should appear to the right of work label');
