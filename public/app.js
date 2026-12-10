@@ -425,7 +425,9 @@ function updateFontPreview() {
 }
 
 function renderTypographyPresets(presets, defaultPresetId) {
-  if (!Array.isArray(presets) || presets.length === 0) throw new Error('El servidor no proporcionó presets tipográficos disponibles.');
+  if (!Array.isArray(presets) || presets.length === 0) {
+    throw new Error('El servidor no proporcionó presets tipográficos disponibles.');
+  }
   typographyPresets = presets;
   typographyPresetOptions.replaceChildren();
   for (const preset of presets) {
@@ -454,17 +456,25 @@ function renderTypographyPresets(presets, defaultPresetId) {
     card.append(input, content);
     typographyPresetOptions.append(card);
   }
-  if (!presets.some((preset) => preset.id === defaultPresetId)) throw new Error('El preset tipográfico predeterminado no está disponible.');
+  if (!presets.some((preset) => preset.id === defaultPresetId)) {
+    throw new Error('El preset tipográfico predeterminado no está disponible.');
+  }
 }
 
 function applyTypographyPreset(presetId) {
   const preset = typographyPresets.find((item) => item.id === presetId);
-  if (!preset) throw new Error('El preset tipográfico seleccionado no está disponible.');
+  if (!preset) {
+    throw new Error('El preset tipográfico seleccionado no está disponible.');
+  }
   typographyPresetOptions.querySelectorAll('input[name="typographyPresetId"]').forEach((input) => {
     input.checked = input.value === presetId;
   });
-  if (preset.options.primaryFontId) primaryFontSelect.value = preset.options.primaryFontId;
-  if (preset.options.secondaryFontId) secondaryFontSelect.value = preset.options.secondaryFontId;
+  if (preset.options.primaryFontId) {
+    primaryFontSelect.value = preset.options.primaryFontId;
+  }
+  if (preset.options.secondaryFontId) {
+    secondaryFontSelect.value = preset.options.secondaryFontId;
+  }
   updateFontPreview();
   clearPreview();
 }
@@ -785,7 +795,9 @@ backgroundUploadButton.addEventListener('click', async () => {
 primaryFontSelect.addEventListener('change', updateFontPreview);
 secondaryFontSelect.addEventListener('change', updateFontPreview);
 typographyPresetOptions.addEventListener('change', (event) => {
-  if (event.target.matches('input[name="typographyPresetId"]')) applyTypographyPreset(event.target.value);
+  if (event.target.matches('input[name="typographyPresetId"]')) {
+    applyTypographyPreset(event.target.value);
+  }
 });
 visualStyleOptions.addEventListener('change', () => {
   updateAppearanceOptions();
