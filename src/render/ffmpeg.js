@@ -474,6 +474,27 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
     ),
   ));
   const timerY = ringY + ringSize * 0.35;
+  const workInfoText = `${workDurationText}${workSeconds % 60 === 0 ? ' min' : ''} focus`;
+  const breakInfoText = `${breakDurationText}${breakSeconds % 60 === 0 ? ' min' : ''} break`;
+  const infoTextGap = Math.round(width * 0.045);
+  const infoTextLeft = durationTextX;
+  const infoTextRight = width - Math.round(width * 0.035);
+  const infoTextAvailableWidth = infoTextRight - infoTextLeft;
+  const infoTextFontSize = Math.max(1, Math.min(
+    Math.round(height * 0.044),
+    Math.floor(
+      (infoTextAvailableWidth - infoTextGap)
+        / (
+          estimateTextWidth(workInfoText, fontId, 1)
+          + estimateTextWidth(breakInfoText, fontId, 1)
+        ),
+    ),
+  ));
+  const workInfoTextWidth = estimateTextWidth(workInfoText, fontId, infoTextFontSize);
+  const breakInfoTextWidth = estimateTextWidth(breakInfoText, fontId, infoTextFontSize);
+  const infoTextGroupWidth = workInfoTextWidth + infoTextGap + breakInfoTextWidth;
+  const infoTextStartX = infoTextLeft;
+  const infoTextY = Math.round(height * 0.61);
   const textFilters = [];
 
   if (showPhaseLabels) {
@@ -485,8 +506,8 @@ function buildProgressRingPhaseGraph(inputLabel, outputName, options, transition
     `drawtext=font='${font.family}':text='${timerText}':fontcolor=${formatColor(focusRingColors.timer)}:fontsize=${timerFontSize}:x=${ringX + ringSize / 2}-text_w/2:y=${timerY}`,
     `drawtext=font='${font.family}':text='P O M O D O R O':fontcolor=${formatColor(focusRingColors.progress)}:fontsize=${Math.max(1, Math.round(height * 0.04))}:x=${durationTextX}:y=${Math.round(height * 0.31)}`,
     `drawtext=font='${font.family}':text='${durationText}':fontcolor=${formatColor(focusRingColors.timer)}:fontsize=${durationTextFontSize}:x=${durationTextX}:y=${Math.round(height * 0.405)}`,
-    `drawtext=font='${font.family}':text='${workDurationText}${workSeconds % 60 === 0 ? ' min' : ''} focus':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${Math.max(1, Math.round(height * 0.044))}:x=${Math.round(width * 0.515)}:y=${Math.round(height * 0.58)}`,
-    `drawtext=font='${font.family}':text='${breakDurationText}${breakSeconds % 60 === 0 ? ' min' : ''} break':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${Math.max(1, Math.round(height * 0.044))}:x=${Math.round(width * 0.515)}:y=${Math.round(height * 0.64)}`,
+    `drawtext=font='${font.family}':text='${workInfoText}':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${infoTextFontSize}:x=${infoTextStartX}:y=${infoTextY}`,
+    `drawtext=font='${font.family}':text='${breakInfoText}':fontcolor=${formatColor(focusRingColors.infoText)}:fontsize=${infoTextFontSize}:x=${infoTextStartX + workInfoTextWidth + infoTextGap}:y=${infoTextY}`,
   );
 
   return [
